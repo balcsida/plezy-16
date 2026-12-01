@@ -101,6 +101,12 @@ class PlaybackProgressTracker {
   /// as `-1` would make Jellyfin remember "off" for the item.
   final int? Function()? burnedSubtitleStreamIndex;
 
+  /// The source subtitle stream a sidecar this open fetched from [uri] stands
+  /// for. A sidecar's URL need not hold its row's key: a row the server gave
+  /// no delivery URL is fetched from the generic subtitle path, and the Tizen
+  /// build fetches every row from there as WebVTT.
+  final int? Function(String uri)? sidecarSourceStreamId;
+
   /// Timer for periodic progress updates
   Timer? _progressTimer;
 
@@ -228,6 +234,7 @@ class PlaybackProgressTracker {
     this.hasRenderedPlayback,
     this.subtitleOffIsDeliberate,
     this.burnedSubtitleStreamIndex,
+    this.sidecarSourceStreamId,
     this.updateInterval = const Duration(seconds: 10),
   }) : assert(!isOffline || offlineWatchService != null, 'offlineWatchService is required when isOffline is true'),
        assert(isOffline || client != null, 'client is required when isOffline is false') {
@@ -841,6 +848,8 @@ class PlaybackProgressTracker {
     }
 
     if (track.isExternal && track.uri != null) {
+      final sidecarRow = sidecarSourceStreamId?.call(track.uri!);
+      if (sidecarRow != null) return sidecarRow;
       for (final mediaTrack in info.subtitleTracks) {
         final key = mediaTrack.key;
         if (mediaTrack.isExternal && key != null && track.uri!.contains(key)) {
