@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:device_info_plus_tizen/device_info_plus_tizen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:plezy/utils/media_server_http_client.dart';
@@ -166,6 +167,12 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
       final info = await deviceInfo.macOsInfo;
       buffer.writeln('macOS ${info.osRelease}');
       buffer.writeln(info.model);
+    } else if (PlatformDetector.isTizen()) {
+      // linuxInfo has no Tizen implementation: it threw, and every upload from
+      // the TV went without this header, version included.
+      final info = await DeviceInfoPluginTizen().tizenInfo;
+      buffer.writeln('Tizen ${info.platformVersion} (${info.buildString})');
+      buffer.writeln('${info.modelName}');
     } else if (Platform.isLinux) {
       final info = await deviceInfo.linuxInfo;
       buffer.writeln('Linux ${info.versionId ?? info.id}');
