@@ -502,6 +502,54 @@ channels for device evidence.
   byte for byte. The app sends a log only when asked to, whole and in one
   request, so an upload is one request of the plan's 100,000 a day. Not
   tried: an upload from the TV.
+- The operator then reported three faults on the 2.26.0 build with our
+  services: Home's progress is not refreshed after leaving a video with Back;
+  mid-video the remote stops controlling the app until Home, which leaves
+  the video; and subtitles are not kept from one episode to the next. They
+  had uploaded logs from the TV but kept none of the IDs, and the Worker could
+  only read a log by its ID. With the operator's token, `GET /logs` now lists
+  the logs held (deployed as version `d5b41f9a`; the token is the Worker
+  secret `LOGS_ADMIN_TOKEN`). It listed three, so uploads from the TV work:
+  `d96e0y` (29 November, info level), `1bq9ny` (30 November) and `5jr455`
+  (1 December), both with debug logging. Each starts with a fresh start of
+  the app and ends seconds after it: the run that went wrong was gone, as the
+  log is kept in memory only. In `d96e0y` a video opened at 31:47, stood still
+  for 1.5 s after it started, and was left with Back ten seconds later, after
+  which Home fetched its Continue Watching twice; nothing failed at info level.
+- On the host, Back after a Home and back, and after a wake the app was not
+  told about, reports the position the viewer left at and tells the screens
+  below (`test/tizen/player_back_screen_test.dart`, the wake case run by
+  hand). The stale progress is therefore not reproduced; its cause is on the
+  TV. The Tizen build now also writes its log to a file, line by line, and the
+  next run uploads that file ahead of its own lines, so a log taken after a
+  restart holds the run before it. The upload also has its header back (the
+  app's version, the Tizen build and the model): the device lookup threw on
+  Tizen, so no upload from the TV had it. Logged with it: each remote key that
+  reaches Flutter with what held focus (never a key that types something),
+  the lifecycle and the view's focus events, every stall of a second or more
+  of the main thread, which the UI isolate shares on Tizen (flutter-tizen's
+  default policy), host calls answered after a second or more, the host's
+  position read when it held the thread, each in-place reload and rebuild,
+  and the controls raise. These tell apart keys that no longer reach Flutter
+  (another window has the remote), keys that land on a control with no
+  handler, and a main thread held by the TV's player.
+- Upstream fixed the last of those on 15 November (`408da1ab`, #3022, after
+  2.26.0): a reload in place unmounted the focused button, focus fell to the
+  controls' own scope, and no key handler answered there until Back. The
+  Tizen build reloads in place on every resume and every wake, so the fix is
+  taken as it stands; its own tests pass here.
+- A subtitle the TV shows comes from a WebVTT sidecar fetched from Jellyfin's
+  generic subtitle path, and a progress report named a sidecar's row only if
+  the sidecar's URL held the row's delivery URL, which that path never does.
+  The pick went unreported, so Jellyfin never remembered it for the next
+  episode. The sidecars an open fetched now name their row; a test fails if
+  the row is matched by URL alone again. Not known yet: whether the operator
+  goes to the next episode from the player, which carries the pick itself.
+- `check.sh` passes (334 tests, 5 skipped; 33 Tizen-defined), the full suite
+  passes 8,480 tests (12 skipped), the native player checks pass 9/9 and the
+  Worker's tests 10/10. In the first full run a debounce test of the Discover
+  provider, which waits on real time, failed once; it passes alone and in the
+  second run. Device confirmation is pending for all of the above.
 
 ## Verification tiers
 
