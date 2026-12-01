@@ -237,7 +237,15 @@ namespace Runner
             data["event"] = name; data["instanceId"] = owner; data["session"] = session;
             sink?.Success(new Dictionary<string, object> { ["type"] = "event", ["name"] = "tizen", ["data"] = data });
         }
-        private void Position() => Emit("position", new Dictionary<string, object> { ["positionMs"] = player.GetPlayPosition() });
+        private void Position()
+        {
+            // Dart runs on this thread too: a read that blocks it holds the remote as long.
+            var started = Environment.TickCount;
+            var position = player.GetPlayPosition();
+            var took = Environment.TickCount - started;
+            if (took >= 500) Emit("blocked", new Dictionary<string, object> { ["call"] = "position", ["ms"] = took });
+            Emit("position", new Dictionary<string, object> { ["positionMs"] = position });
+        }
         private void Play()
         {
             if (suspended) throw new InvalidOperationException("Application suspended");

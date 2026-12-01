@@ -30,6 +30,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   /// the app is in front again.
   static void holdRaiseUntilInput() {
     if (_raiseHeld) return;
+    appLogger.d('Tizen: holding the controls raise until a key or a resume');
     _raiseHeld = true;
     HardwareKeyboard.instance.addHandler(_releaseRaiseOnKey);
   }
@@ -42,6 +43,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   /// The app is known to be in front: raise now if a mapped video window is owed one.
   static void releaseRaiseHold() {
     if (!_raiseHeld) return;
+    appLogger.d('Tizen: released the controls raise${_raiseOwed ? ', raising' : ''}');
     _raiseHeld = false;
     HardwareKeyboard.instance.removeHandler(_releaseRaiseOnKey);
     if (_raiseOwed) {
@@ -100,8 +102,20 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   final List<Map<String, Object?>> _nativeTracks = [];
   final List<SubtitleTrack> _external = [];
 
-  Future<T?> _call<T>(String method, [Map<String, Object?> args = const {}, int? session]) =>
-      invoke<T>(method, {'instanceId': nativeInstanceId, 'session': session ?? _session, ...args});
+  Future<T?> _call<T>(String method, [Map<String, Object?> args = const {}, int? session]) async {
+    final watch = Stopwatch()..start();
+    try {
+      return await invoke<T>(method, {'instanceId': nativeInstanceId, 'session': session ?? _session, ...args});
+    } finally {
+      _logIfSlow(method, watch);
+    }
+  }
+
+  // The host answers on the TV's main thread, which the UI isolate shares: a
+  // slow answer may have held the whole app, remote included, as long.
+  static void _logIfSlow(String method, Stopwatch watch) {
+    if (watch.elapsedMilliseconds >= 1000) appLogger.i('Tizen: $method answered after ${watch.elapsedMilliseconds} ms');
+  }
 
   @override
   void handlePlayerEvent(String name, Map? data) {
@@ -112,6 +126,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         // controls: raise Flutter's back over it. Never from the background, where it
         // would cover the TV launcher and Home would show nothing.
         final lifecycle = SchedulerBinding.instance.lifecycleState;
+        appLogger.d('Tizen: video window shown ($lifecycle${_raiseHeld ? ', raise held' : ''})');
         if (lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused) return;
         if (_raiseHeld) {
           _raiseOwed = true;
@@ -154,6 +169,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         if (!playing && state.buffering) handlePropertyChange('paused-for-cache', false);
         handlePropertyChange('pause', !playing);
         if (playing) super.handlePlayerEvent('playback-restart', null);
+      case 'blocked':
+        appLogger.i('Tizen: the TV player held the main thread ${data?['ms']} ms (${data?['call']})');
       case 'bufferingRefused':
         appLogger.w('Tizen: the TV refused the Playback Buffer tier and keeps its own buffering');
       case 'audio':
@@ -440,7 +457,9 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _session++;
     _pendingSeek = null;
     _clearCaption();
+    final watch = Stopwatch()..start();
     await super.dispose(preserveDisplayMode: preserveDisplayMode);
+    _logIfSlow('dispose', watch);
     caption.dispose();
   }
 }

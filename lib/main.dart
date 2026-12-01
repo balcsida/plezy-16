@@ -363,6 +363,16 @@ Future<String?> _sentryNativeDatabasePath() async {
 
 const startupBootstrapProgressKey = Key('startup-bootstrap-progress');
 
+/// What a remote key press leaves in the log: the key and what held focus.
+/// Null for a key that types something, since a PIN is entered with those.
+@visibleForTesting
+String? remoteKeyLogLine(KeyEvent event, FocusNode? focus) {
+  final character = event.character;
+  if (event is! KeyDownEvent || (character != null && character.runes.any((rune) => rune >= 0x20))) return null;
+  final holder = focus == null ? 'nothing' : '${focus.context?.widget.runtimeType} ${shortHash(focus)}';
+  return 'Key ${event.logicalKey.keyLabel} → $holder${focus is FocusScopeNode ? ' (scope)' : ''}';
+}
+
 /// Human-readable build label for a failure record, primed off the critical
 /// path by [_primeDiagnosticsVersion].
 String _diagnosticsVersion = gitCommit.isEmpty ? 'unknown' : gitCommit.substring(0, gitCommit.length.clamp(0, 7));
@@ -1401,7 +1411,10 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (PlatformDetector.isTizen()) _wakeDetector.start();
+    if (PlatformDetector.isTizen()) {
+      _wakeDetector.start();
+      HardwareKeyboard.instance.addHandler(_logRemoteKey);
+    }
 
     // The watchdog's first useful sample is at least 15 seconds away; install
     // its timer only after the first app frame has completed.
@@ -1525,6 +1538,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     _removeConnectivitySyncListener();
     _memoryCheckTimer?.cancel();
     _wakeDetector.stop();
+    HardwareKeyboard.instance.removeHandler(_logRemoteKey);
     _appLifecycleListener.dispose();
     if (_shutdownFuture == null) {
       _libraryEventService.dispose();
@@ -1692,10 +1706,21 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Tizen only: each remote key that reached Flutter, and what held focus,
+  /// so a log taken after the remote stopped answering tells whether the keys
+  /// still came in and where they went.
+  bool _logRemoteKey(KeyEvent event) {
+    if (!debugLoggingEnabled) return false;
+    final line = remoteKeyLogLine(event, FocusManager.instance.primaryFocus);
+    if (line != null) appLogger.d(line);
+    return false;
+  }
+
   /// Tizen only: a Samsung TV sleeps under the app without pausing or resuming
   /// it, so without this a server a standby left offline stays offline, and
   /// Home with it, until a restart.
   late final WakeDetector _wakeDetector = WakeDetector(
+    logGaps: true,
     onWake: (_) {
       // Woken in the background, the resume still to come does this.
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {

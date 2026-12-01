@@ -408,6 +408,7 @@ extension _VideoPlayerLifecycleMethods on VideoPlayerScreenState {
   /// player held across standby wakes without a picture or with a dead
   /// connection, so the platform's advice is a new one.
   Future<void> _rebuildTizenPlayer() async {
+    appLogger.i('Tizen: rebuilding the player${_hasFatalPlaybackError ? ' after a failure' : ''}');
     _reconnect.reset();
     if (_hasFatalPlaybackError) {
       // A failure stands, so the player holds neither playhead nor tracks
