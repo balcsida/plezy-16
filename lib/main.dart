@@ -1731,6 +1731,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (PlatformDetector.isTizen()) appLogger.d('App lifecycle: ${state.name}');
     switch (state) {
       case AppLifecycleState.resumed:
         // This resume answers the clock gap behind it.
