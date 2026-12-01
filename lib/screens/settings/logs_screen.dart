@@ -25,6 +25,7 @@ import '../../services/startup_diagnostics.dart';
 import '../../services/video_decode_capabilities.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/formatters.dart';
+import '../../utils/persisted_log.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/desktop_app_bar.dart';
@@ -212,6 +213,7 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
     // logs drops it too, or it would silently reappear in the next upload.
     // Awaited before rebuilding so the banner cannot survive the clear.
     await StartupDiagnosticsStore.clear();
+    PersistedLog.clear();
     if (!mounted) return;
     setState(() {
       MemoryLogOutput.clearLogs();
@@ -229,23 +231,12 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
       ?StartupDiagnosticsStore.pending?.describe(),
     ];
     final header = sections.isEmpty ? '' : '${sections.join('\n\n')}\n---\n';
-    final logs = StringBuffer();
-    var isFirst = true;
-    for (final log in _logs.reversed) {
-      if (!isFirst) {
-        logs.write('\n');
-      }
-      isFirst = false;
-
-      logs.write('[${_formatTime(log.timestamp)}] [${log.level.name.toUpperCase()}] ${log.message}');
-      if (log.error != null) {
-        logs.write('\nError: ${log.error}');
-      }
-      if (log.stackTrace != null) {
-        logs.write('\nStack trace:\n${log.stackTrace}');
-      }
-    }
-    final logText = logs.toString();
+    final thisRun = _logs.reversed.map(formatLogEntry).join('\n');
+    // A stuck TV is left with Home or a restart, which takes this run's log
+    // with it: the run before rides along, oldest first, so trimming to the
+    // upload limit drops it before anything of this run.
+    final previousRun = PersistedLog.previousRun;
+    final logText = previousRun == null ? thisRun : '$previousRun=== This run ===\n$thisRun';
     return maxBytes == null
         ? '$header$logText'
         : constrainLogUploadPayload(header: header, logs: logText, maxBytes: maxBytes);

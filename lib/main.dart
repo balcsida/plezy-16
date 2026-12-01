@@ -87,6 +87,7 @@ import 'database/tvos_database_recovery_store.dart';
 import 'screens/video_player/wake_detector.dart';
 import 'screens/video_player_screen.dart';
 import 'utils/app_logger.dart';
+import 'utils/persisted_log.dart';
 import 'utils/certificate_trust.dart';
 import 'utils/managed_http_client.dart';
 import 'utils/media_server_http_client.dart';
@@ -281,6 +282,13 @@ Future<void> _optionalGatePhase(
 Future<_StartupDependencies> _initializeApplication() async {
   final settings = await _gatePhase(StartupPhase.preferences, SettingsService.getInstance);
   setLoggerLevel(settings.read(SettingsService.enableDebugLogging));
+  if (PlatformDetector.isTizen()) {
+    unawaited(
+      PersistedLog.start().catchError((Object e, StackTrace st) {
+        appLogger.w('Log file unavailable; uploads hold this run only', error: e, stackTrace: st);
+      }),
+    );
+  }
 
   if (_enableSentry) {
     // Crash reporting is observability: it must never veto the launch it
