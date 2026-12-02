@@ -19,6 +19,7 @@ namespace Runner
         private readonly MethodChannel methods = new MethodChannel("com.plezy/tizen_player");
         private readonly EventChannel events = new EventChannel("com.plezy/tizen_player/events");
         private readonly Window window = new Window("plezy-video");
+        private readonly SmartEvent focusIn, focusOut;
         private IEventSink sink;
         private MediaPlayer player;
         private CancellationTokenSource preparing;
@@ -35,6 +36,12 @@ namespace Runner
             var size = window.ScreenSize;
             window.Resize(size.Width, size.Height);
             window.FocusSkip(true);
+            // Asked for before the first map, as ElmSharp says it must be, and still the TV's first
+            // map took the remote from Flutter's window. Dart gives it back when told.
+            focusIn = new SmartEvent(window, "focus,in");
+            focusIn.On += (sender, args) => Emit("focused", new Dictionary<string, object> { ["value"] = true });
+            focusOut = new SmartEvent(window, "focus,out");
+            focusOut.On += (sender, args) => Emit("focused", new Dictionary<string, object> { ["value"] = false });
             bounds = new Rectangle(0, 0, size.Width, size.Height);
             methods.SetMethodCallHandler(Handle);
             events.SetStreamHandler(this);
@@ -282,7 +289,7 @@ namespace Runner
             suspended = false; // Restore the paused picture, never autoplay.
             if (player?.Display != null) ShowWindow();
         }
-        // Mapping stacks the video window above Flutter's and hides the controls. Dart raises
+        // Mapping stacks the video window above Flutter's and hides the controls. Dart activates
         // Flutter's window back over it: only the embedder's window channel can, and it answers
         // Dart, not C#. Window.Lower() is no substitute; it also sinks below the TV launcher.
         private void ShowWindow()
@@ -346,6 +353,7 @@ namespace Runner
             if (disposed) return;
             Release(); disposed = true; sink = null;
             methods.SetMethodCallHandler(null); events.SetStreamHandler(null);
+            focusIn.Dispose(); focusOut.Dispose();
             window.Unrealize();
         }
     }

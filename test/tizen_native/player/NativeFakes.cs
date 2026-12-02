@@ -10,7 +10,10 @@ namespace ElmSharp
 {
     public class Window
     {
-        public Window(string name) { }
+        public static Window Last;
+        public readonly List<SmartEvent> Signals = new List<SmartEvent>();
+        public Window(string name) => Last = this;
+        public void Signal(string name) => Signals.FindAll(signal => signal.Name == name).ForEach(signal => signal.Raise());
         public (int Width, int Height) ScreenSize => (1920, 1080);
         public void Resize(int width, int height) { }
         public void FocusSkip(bool value) { }
@@ -19,6 +22,14 @@ namespace ElmSharp
         public void Hide() => IsVisible = false;
         public void Lower() { }
         public void Unrealize() { }
+    }
+    public class SmartEvent : IDisposable
+    {
+        public SmartEvent(Window sender, string name) { Name = name; sender.Signals.Add(this); }
+        public string Name { get; }
+        public event EventHandler On;
+        public void Raise() => On?.Invoke(this, EventArgs.Empty);
+        public void Dispose() { }
     }
     public static class EcoreMainloop
     {

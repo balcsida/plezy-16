@@ -26,6 +26,10 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   static bool _raiseHeld = false;
   static bool _raiseOwed = false;
 
+  // The host's video window holds the remote, as last reported: its first map on the TV takes
+  // it from Flutter's window, focus skip or not, and the keys then reach neither.
+  static bool _videoFocused = false;
+
   /// Defer raising the controls over the video until a key or a resume shows
   /// the app is in front again.
   static void holdRaiseUntilInput() {
@@ -40,23 +44,43 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return false;
   }
 
-  /// The app is known to be in front: raise now if a mapped video window is owed one.
+  /// The app is known to be in front: raise now if a mapped video window is owed one, or holds
+  /// the remote. A resume can hand the remote back to the video window rather than to Flutter's.
   static void releaseRaiseHold() {
-    if (!_raiseHeld) return;
-    appLogger.d('Tizen: released the controls raise${_raiseOwed ? ', raising' : ''}');
-    _raiseHeld = false;
-    HardwareKeyboard.instance.removeHandler(_releaseRaiseOnKey);
-    if (_raiseOwed) {
+    if (_raiseHeld) {
+      appLogger.d('Tizen: released the controls raise${_raiseOwed ? ', raising' : ''}');
+      _raiseHeld = false;
+      HardwareKeyboard.instance.removeHandler(_releaseRaiseOnKey);
+    }
+    if (_raiseOwed || _videoFocused) {
       _raiseOwed = false;
       _raiseControls();
     }
   }
 
-  static void _raiseControls() => unawaited(
-    _window
-        .invokeMethod<void>('raiseWindow')
-        .catchError((Object e) => appLogger.w('Tizen: could not raise the controls over the video', error: e)),
-  );
+  /// Raise Flutter's window and give it the remote, unless that could take the screen from the
+  /// TV launcher: never from the background, where Home would show nothing, and after a standby
+  /// the platform never reported only once a key or a resume shows the app is in front.
+  static void _raiseWhenInFront() {
+    final lifecycle = SchedulerBinding.instance.lifecycleState;
+    if (lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused) return;
+    if (_raiseHeld) {
+      _raiseOwed = true;
+      return;
+    }
+    _raiseControls();
+  }
+
+  // Activate, not raise: a raise restacks and leaves the remote with whichever window has it.
+  static void _raiseControls() {
+    appLogger.d('Tizen: activating the controls over the video');
+    unawaited(
+      _window
+          .invokeMethod<void>('activateWindow')
+          .catchError((Object e) => appLogger.w('Tizen: could not raise the controls over the video', error: e)),
+    );
+  }
+
   @override
   MethodChannel get methodChannel => _methods;
   @override
@@ -119,20 +143,25 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
 
   @override
   void handlePlayerEvent(String name, Map? data) {
+    // One video window serves every open, so its focus is never a stale session's.
+    if (!disposed && name == 'tizen' && data?['event'] == 'focused') {
+      _videoFocused = data?['value'] == true;
+      final lifecycle = SchedulerBinding.instance.lifecycleState;
+      if (_videoFocused) {
+        appLogger.i('Tizen: the video window took the remote ($lifecycle${_raiseHeld ? ', raise held' : ''})');
+        _raiseWhenInFront();
+      } else {
+        appLogger.d('Tizen: the video window let the remote go');
+      }
+      return;
+    }
     if (disposed || name != 'tizen' || data?['instanceId'] != nativeInstanceId || data?['session'] != _session) return;
     switch (data?['event']) {
       case 'shown':
-        // The host mapped its video window, which stacks above Flutter's and hides the
-        // controls: raise Flutter's back over it. Never from the background, where it
-        // would cover the TV launcher and Home would show nothing.
+        // The host mapped its video window, which stacks above Flutter's and hides the controls.
         final lifecycle = SchedulerBinding.instance.lifecycleState;
         appLogger.d('Tizen: video window shown ($lifecycle${_raiseHeld ? ', raise held' : ''})');
-        if (lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused) return;
-        if (_raiseHeld) {
-          _raiseOwed = true;
-          return;
-        }
-        _raiseControls();
+        _raiseWhenInFront();
       case 'ready':
         _width = data?['width'] as int?;
         _height = data?['height'] as int?;

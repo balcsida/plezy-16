@@ -89,6 +89,19 @@ class Program
         host.Resume();
         Check(Shown() == 2, "The resume re-map stacks the video window on top again");
     }
+    static async Task FocusIsReported()
+    {
+        Player.SubtitleFailure = null;
+        Player.HoldPreparation = false;
+        using var host = new TizenMediaPlayer();
+        var sink = new Sink();
+        host.OnListen(null, sink);
+        await Call("open");
+        ElmSharp.Window.Last.Signal("focus,in");
+        ElmSharp.Window.Last.Signal("focus,out");
+        var focus = sink.Events.Where(item => (string)item["event"] == "focused").Select(item => (bool)item["value"]).ToList();
+        Check(focus.SequenceEqual(new[] { true, false }), "The video window taking and losing the remote must reach Dart");
+    }
     static async Task ReopenKeepsWindowMapped()
     {
         Player.SubtitleFailure = null;
@@ -149,6 +162,7 @@ class Program
             ("stop after native completion before continuation", () => StopPending(true)),
             ("mapping the video window raises the controls", MappingRaisesControls),
             ("a reopen keeps the video window mapped", ReopenKeepsWindowMapped),
+            ("the video window taking the remote is reported", FocusIsReported),
             ("the buffer tier sets the wait after a stall or a seek", BufferTier),
             ("a refused buffer tier still plays", BufferTierRefused),
         };
