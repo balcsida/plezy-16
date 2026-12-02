@@ -200,7 +200,7 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
         await pumpUntil(tester, () => popped, describe: () => 'still in the player; calls=$calls');
         var stopLanded = false;
-        unawaited(VideoPlayerScreenState.lastStopReport.then((_) => stopLanded = true));
+        unawaited(VideoPlayerScreenState.afterLastStopReport().then((_) => stopLanded = true));
         await tester.pump(const Duration(seconds: 2));
         expect(stopLanded, isFalse, reason: 'a refresh on return must still wait for the stop');
         client.stopGate!.complete();
