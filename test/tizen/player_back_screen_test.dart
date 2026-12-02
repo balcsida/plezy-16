@@ -39,8 +39,15 @@ import 'tizen_stream_client.dart';
 
 class _ReportingClient extends TizenStreamClient {
   final reports = <PlaybackReportCall>[];
+
+  /// Holds a stopped report until completed, as a slow server does.
+  Completer<void>? stopGate;
+
   @override
-  Future<void> onPlaybackReport(PlaybackReportCall call) async => reports.add(call);
+  Future<void> onPlaybackReport(PlaybackReportCall call) async {
+    reports.add(call);
+    if (call.kind == PlaybackReportKind.stopped) await stopGate?.future;
+  }
 }
 
 /// Back on the remote leaves the player, and the place it was left at reaches
@@ -187,10 +194,18 @@ void main() {
         }
         await tester.pump(const Duration(seconds: 11));
 
+        // The server takes its time with the stop, as Jellyfin did on the TV (2.2 s).
+        client.stopGate = Completer<void>();
         await tester.sendKeyDownEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.escape);
         await pumpUntil(tester, () => popped, describe: () => 'still in the player; calls=$calls');
+        var stopLanded = false;
+        unawaited(VideoPlayerScreenState.lastStopReport.then((_) => stopLanded = true));
         await tester.pump(const Duration(seconds: 2));
+        expect(stopLanded, isFalse, reason: 'a refresh on return must still wait for the stop');
+        client.stopGate!.complete();
+        await pumpUntil(tester, () => stopLanded);
+        await tester.pump(const Duration(seconds: 1));
 
         final stopped = client.reports.where((r) => r.kind == PlaybackReportKind.stopped).toList();
         expect(stopped, hasLength(2), reason: 'one for the suspend, one for Back');

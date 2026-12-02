@@ -558,6 +558,8 @@ Future<bool?> navigateToVideoPlayerWithRefresh(
     isLaunchCurrent: isLaunchCurrent,
   );
 
+  // A wedged report must not hold the refresh for long.
+  await VideoPlayerScreenState.lastStopReport.timeout(const Duration(seconds: 5), onTimeout: () {});
   appLogger.d('Returned from playback, refreshing metadata');
 
   if (!isOffline && onRefresh != null && context.mounted && (isLaunchCurrent?.call() ?? true)) {

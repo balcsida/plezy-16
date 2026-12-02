@@ -556,6 +556,11 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   static bool isNavigationActive(VideoPlayerLaunchIdentity identity) => _activeRouteGuard.blocks(identity);
 
+  /// The last exit's stopped report, settled either way. The route leaves after at most
+  /// [_routeExitNavigationBudget], before a slow report lands (Jellyfin took over 2 s on a
+  /// TV), and a refresh on return that does not wait for it reads the position from before.
+  static Future<void> lastStopReport = Future<void>.value();
+
   /// Whether the active player keeps the session on screen in Picture in
   /// Picture if the app is backgrounded now. The resume profile prompt reads
   /// it as the app leaves the foreground: a session that stayed in sight never
@@ -3048,6 +3053,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
     // yielding. Native stop may reset them. This also retains offline writes
     // and the tracker's terminal watched-state settlement.
     final stoppedReport = _sendStoppedProgressOnce(positionOverride: currentPlayer?.state.position);
+    lastStopReport = stoppedReport.then<void>((_) {}, onError: (Object _) {});
     unawaited(() async {
       try {
         await Future.wait<void>([
