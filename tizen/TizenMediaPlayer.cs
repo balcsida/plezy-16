@@ -20,6 +20,7 @@ namespace Runner
         private readonly EventChannel events = new EventChannel("com.plezy/tizen_player/events");
         private readonly Window window = new Window("plezy-video");
         private readonly SmartEvent focusIn, focusOut;
+        private readonly EcoreEvent<EcoreKeyEventArgs> strayKeys;
         private IEventSink sink;
         private MediaPlayer player;
         private CancellationTokenSource preparing;
@@ -42,6 +43,10 @@ namespace Runner
             focusIn.On += (sender, args) => Emit("focused", new Dictionary<string, object> { ["value"] = true });
             focusOut = new SmartEvent(window, "focus,out");
             focusOut.On += (sender, args) => Emit("focused", new Dictionary<string, object> { ["value"] = false });
+            // The embedder takes the keys sent to Flutter's window and stops them there, and it
+            // registered first: a key that reaches this handler went to another window of the app.
+            strayKeys = new EcoreEvent<EcoreKeyEventArgs>(EcoreEventType.KeyDown, EcoreKeyEventArgs.Create);
+            strayKeys.On += (sender, args) => Emit("strayKey", new Dictionary<string, object> { ["key"] = args.KeyName ?? "" });
             bounds = new Rectangle(0, 0, size.Width, size.Height);
             methods.SetMethodCallHandler(Handle);
             events.SetStreamHandler(this);
@@ -353,7 +358,7 @@ namespace Runner
             if (disposed) return;
             Release(); disposed = true; sink = null;
             methods.SetMethodCallHandler(null); events.SetStreamHandler(null);
-            focusIn.Dispose(); focusOut.Dispose();
+            focusIn.Dispose(); focusOut.Dispose(); strayKeys.Dispose();
             window.Unrealize();
         }
     }

@@ -121,6 +121,7 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   bool _live = false;
   final caption = ValueNotifier<String>('');
   Timer? _captionTimer;
+  int _activatedSession = 0;
   HttpClient? _captionClient;
   List<TizenCue> _cues = const [];
   final List<Map<String, Object?>> _nativeTracks = [];
@@ -143,6 +144,20 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
 
   @override
   void handlePlayerEvent(String name, Map? data) {
+    // A key the host saw went to another window of the app, past Flutter's: the remote is lost
+    // to the controls. A key reaching the app at all shows it is in front, held raise or not.
+    if (!disposed && name == 'tizen' && data?['event'] == 'strayKey') {
+      final key = data?['key'] as String? ?? '';
+      // Never a key that types something: a PIN is entered with them.
+      appLogger.i('Tizen: a remote key${key.length > 1 ? ' ($key)' : ''} missed the controls, giving them the remote');
+      if (_raiseHeld) {
+        _raiseHeld = false;
+        HardwareKeyboard.instance.removeHandler(_releaseRaiseOnKey);
+      }
+      _raiseOwed = false;
+      _raiseControls();
+      return;
+    }
     // One video window serves every open, so its focus is never a stale session's.
     if (!disposed && name == 'tizen' && data?['event'] == 'focused') {
       _videoFocused = data?['value'] == true;
@@ -177,6 +192,12 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         // a paused open (TV suspend restore) never leaves the loading screen.
         super.handlePlayerEvent('playback-restart', null);
       case 'position':
+        // The remote has been lost while a video started, map or no map: give it to the
+        // controls again once the open is playing.
+        if (_activatedSession != _session) {
+          _activatedSession = _session;
+          _raiseWhenInFront();
+        }
         final ms = data?['positionMs'] as int? ?? 0;
         _stillReads = ms == _lastPositionMs ? _stillReads + 1 : 0;
         _lastPositionMs = ms;

@@ -312,6 +312,46 @@ void main() {
     expect(raised, ['activateWindow', 'activateWindow']);
   });
 
+  test('a key that missed the controls, or a video that starts, gives them the remote', () async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const window = MethodChannel('tizen/internal/window');
+    final raised = <String>[];
+    messenger.setMockMethodCallHandler(window, (call) async {
+      raised.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(window, null));
+    addTearDown(PlayerTizen.releaseRaiseHold);
+    await messenger.handlePlatformMessage(
+      SystemChannels.lifecycle.name,
+      SystemChannels.lifecycle.codec.encodeMessage(AppLifecycleState.resumed.toString()),
+      (_) {},
+    );
+    final player = PlayerTizen();
+    addTearDown(player.dispose);
+    await player.open(Media('https://example.test/video.mp4'), play: false);
+    var args = Map.of(calls.last.arguments as Map);
+
+    // As on the TV: the remote was lost while the first video started. Once it plays, the
+    // controls take the remote again, once an open.
+    event(player, args, 'position', {'positionMs': 0});
+    event(player, args, 'position', {'positionMs': 250});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow']);
+
+    // A key the host saw went past Flutter's window: the app is in front, held raise or not.
+    PlayerTizen.holdRaiseUntilInput();
+    event(player, args, 'strayKey', {'key': 'Up', 'session': -1});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow', 'activateWindow']);
+
+    await player.open(Media('https://example.test/next.mp4'), play: false);
+    args = Map.of(calls.last.arguments as Map);
+    event(player, args, 'position', {'positionMs': 0});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow', 'activateWindow', 'activateWindow'], reason: 'the hold went with the key');
+  });
+
   test('after a standby nobody reported, the controls wait for a key before rising', () async {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const window = MethodChannel('tizen/internal/window');

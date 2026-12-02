@@ -101,6 +101,10 @@ class Program
         ElmSharp.Window.Last.Signal("focus,out");
         var focus = sink.Events.Where(item => (string)item["event"] == "focused").Select(item => (bool)item["value"]).ToList();
         Check(focus.SequenceEqual(new[] { true, false }), "The video window taking and losing the remote must reach Dart");
+        // The embedder stops the keys of Flutter's window, so every key seen here went elsewhere.
+        ElmSharp.EcoreEvent<ElmSharp.EcoreKeyEventArgs>.Live.ForEach(keys => keys.Raise(new ElmSharp.EcoreKeyEventArgs { KeyName = "Up" }));
+        var stray = sink.Events.Where(item => (string)item["event"] == "strayKey").Select(item => (string)item["key"]).ToList();
+        Check(stray.SequenceEqual(new[] { "Up" }), "A key that missed Flutter's window must reach Dart");
     }
     static async Task ReopenKeepsWindowMapped()
     {

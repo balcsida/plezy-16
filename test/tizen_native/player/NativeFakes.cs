@@ -31,6 +31,21 @@ namespace ElmSharp
         public void Raise() => On?.Invoke(this, EventArgs.Empty);
         public void Dispose() { }
     }
+    public enum EcoreEventType { KeyDown }
+    public class EcoreKeyEventArgs : EventArgs
+    {
+        public string KeyName { get; set; }
+        public static EcoreKeyEventArgs Create(IntPtr data, EcoreEventType type, IntPtr info) => new EcoreKeyEventArgs();
+    }
+    public class EcoreEvent<TEventArgs> : IDisposable where TEventArgs : EventArgs
+    {
+        public delegate TEventArgs EventInfoParser(IntPtr data, EcoreEventType type, IntPtr info);
+        public static readonly List<EcoreEvent<TEventArgs>> Live = new List<EcoreEvent<TEventArgs>>();
+        public EcoreEvent(EcoreEventType type, EventInfoParser parser) => Live.Add(this);
+        public event EventHandler<TEventArgs> On;
+        public void Raise(TEventArgs args) => On?.Invoke(this, args);
+        public void Dispose() => Live.Remove(this);
+    }
     public static class EcoreMainloop
     {
         public static IntPtr AddTimer(double seconds, Func<bool> callback) => new IntPtr(1);
