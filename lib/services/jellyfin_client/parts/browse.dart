@@ -2778,14 +2778,21 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
 
     final merged = <MediaItem>[];
     final seenIds = <String>{};
-    final seenSeriesIds = <String>{};
+    final slotBySeries = <String, int>{};
 
-    // Resume first: first-wins dedup makes an in-progress episode beat the same
-    // series' Next Up entry.
+    // One row a series: its most recent. Resume comes first, so an in-progress
+    // episode beats the same series' Next Up entry, unless the series was
+    // played since: an episode left half-watched long ago then shadowed the
+    // series' Next Up and sorted it to the end of the shelf.
     for (final item in [...resume, ...nextUp]) {
       if (!seenIds.add(item.id)) continue;
       final seriesId = item.kind == MediaKind.episode ? item.grandparentId : null;
-      if (seriesId != null && !seenSeriesIds.add(seriesId)) continue;
+      final slot = seriesId == null ? null : slotBySeries[seriesId];
+      if (slot != null) {
+        if (item.recencySortKey > merged[slot].recencySortKey) merged[slot] = item;
+        continue;
+      }
+      if (seriesId != null) slotBySeries[seriesId] = merged.length;
       merged.add(item);
     }
 
