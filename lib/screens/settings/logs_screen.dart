@@ -238,12 +238,9 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
       ?StartupDiagnosticsStore.pending?.describe(),
     ];
     final header = sections.isEmpty ? '' : '${sections.join('\n\n')}\n---\n';
-    final thisRun = _logs.reversed.map(formatLogEntry).join('\n');
-    // A stuck TV is left with Home or a restart, which takes this run's log
-    // with it: the run before rides along, oldest first, so trimming to the
-    // upload limit drops it before anything of this run.
-    final previousRun = PersistedLog.previousRun;
-    final logText = previousRun == null ? thisRun : '$previousRun=== This run ===\n$thisRun';
+    // The TV keeps its log on disk, the runs before this one too: a stuck TV
+    // is left with Home or a restart, which takes the in-memory log with it.
+    final logText = PersistedLog.read() ?? _logs.reversed.map(formatLogEntry).join('\n');
     return maxBytes == null
         ? '$header$logText'
         : constrainLogUploadPayload(header: header, logs: logText, maxBytes: maxBytes);
