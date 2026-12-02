@@ -605,6 +605,14 @@ channels for device evidence.
   passes 8,482 tests (12 skipped) and the native player checks pass 10/10. The
   host's C# also compiles against the API 6 reference assemblies at C# 7.3,
   which the TV build uses; a lambda discard had failed run 46848132416.
+- With the signed artifact of run 46891595907 (source revision `74e0a41b`,
+  TPK SHA-256
+  `c189f9f4fa2c9d29eae92a03648fa6a77466c0d5c91387e2958df92dcd6f79ae`) the
+  operator reported that the remote "seems to work" in the first video after
+  a start. This is functional confirmation by observation. No log was
+  uploaded, so which of the two ways back took effect, and whether a first key
+  is lost, is not known. Progress after Back and subtitles on the next episode
+  are not reported yet.
 
 ## Verification tiers
 
