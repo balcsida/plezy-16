@@ -581,6 +581,30 @@ channels for device evidence.
 - `check.sh` passes (335 tests, 5 skipped; 34 Tizen-defined), the full suite
   passes 8,481 tests (12 skipped), the native player checks pass 10/10 and the
   geometry checks 11/11. Device confirmation is pending.
+- With the signed artifact of run 46851331502 (TPK SHA-256
+  `fc2130d7f3bfbe45ce5cdce1bfd3833f97af93b7915efcb9cb931cd02f057a2f`) the
+  remote died again in the first video after a start. The upload (`18pnzj`)
+  holds that run and the morning's, so the log on disk works. Flutter's window
+  was activated 1 ms after the video window was mapped; no key reached Flutter
+  for 34 s; the video window never reported taking the remote; and the app was
+  neither paused nor resumed. The operator got the remote back with Home, then
+  Plezy's own tile in the home row, so the system activating the app did what
+  the app's activation at the map did not. In both logs only the first video
+  after a start lost the remote; one started after a resume kept it. The likely
+  reading is that the window manager hands the remote on when the video window
+  first shows content, after the activation at the map. The host now watches
+  every key that reaches the app: the embedder stops the keys of Flutter's
+  window, and it registered first, so any key the host sees went to another of
+  the app's windows, and Dart activates Flutter's window. Each open also
+  activates it again once playing. If neither appears in the next log, the keys
+  go to another process.
+- In the same log Home refreshed Continue Watching 0.3 to 0.5 s before
+  Jellyfin answered the stop (2.1 s); the operator starts videos from there.
+  Home now waits for the stop report as the detail page does.
+- `check.sh` passes (336 tests, 5 skipped; 35 Tizen-defined), the full suite
+  passes 8,482 tests (12 skipped) and the native player checks pass 10/10. The
+  host's C# also compiles against the API 6 reference assemblies at C# 7.3,
+  which the TV build uses; a lambda discard had failed run 46848132416.
 
 ## Verification tiers
 
