@@ -329,6 +329,11 @@ class DataAggregationService {
     final rows = _limitContinueWatching(await _deduplicateContinueWatching(filteredOnDeck), limit);
 
     appLogger.i('Fetched ${rows.items.length} on deck items from all servers');
+    if (debugLoggingEnabled) {
+      appLogger.d(
+        'Continue Watching: ${rows.items.map((item) => item.kind == MediaKind.episode ? '${item.displayTitle} S${item.parentIndex}E${item.index}${item.hasActiveProgress ? ' (resume)' : ''}' : item.displayTitle).join(', ')}',
+      );
+    }
 
     return (
       items: rows.items,
