@@ -613,6 +613,25 @@ channels for device evidence.
   uploaded, so which of the two ways back took effect, and whether a first key
   is lost, is not known. Progress after Back and subtitles on the next episode
   are not reported yet.
+- The operator then reported English subtitles off on the next Ted Lasso
+  episode, and Ted Lasso never on Home: the series is reached through the
+  library each time. In their upload (`x3jqsj`, three runs kept) Play Next
+  carried the subtitle as an intent (English, subrip), and it was declined at
+  the next episode's catalog before the open, so no sidecar was fetched and
+  the subtitle stayed off. The carry scored a row its title names exactly and
+  one that merely contains it alike (3), so "English" tied with a row such as
+  "English [SDH]", and a tie at the top declines. An exact title now scores 4
+  in the subtitle carry; a pair it cannot tell apart still declines, as
+  upstream requires (#1717). The catalog itself is not in the log, so the
+  SDH row is inferred; a declined carry now logs the rows it weighed.
+- The same log shows Jellyfin's Next Up carrying Ted Lasso on every refresh
+  (the series was looked up for its last play date). Continue Watching keeps
+  one row a series, and an in-progress episode always won over Next Up, so an
+  episode left half-watched long ago could stand for the series with its old
+  date at the end of the shelf. Not confirmed: the rows are not in the log.
+  The series' most recent row now wins, and the debug log names the rows.
+- `check.sh` passes (336 tests, 5 skipped; 35 Tizen-defined) and the full
+  suite passes 8,485 tests (12 skipped).
 
 ## Verification tiers
 
