@@ -113,8 +113,9 @@ The Cloudflare Worker in `worker/` is a rewrite of the two parts of upstream's
   `curl -H "Authorization: Bearer $TOKEN" <PLEZY_SERVER_URL>/logs`; the token
   is the Worker secret `LOGS_ADMIN_TOKEN`, kept in the operator's login
   keychain (`security find-generic-password -a tizenhat -s tizenhat-logs -w`).
-  The Tizen build uploads the previous run's log ahead of this run's, so a
-  log taken after a restart still holds what went wrong before it.
+  The Tizen build keeps its log on disk across restarts (the newest 2 MiB)
+  and uploads the newest megabyte of it, so a log taken after a restart still
+  holds what went wrong before it.
 - Sign-in proxy for MyAnimeList and AniList (`server/oauth.go`): the TV shows a
   link as a QR code, a phone signs in at the provider, and the TV is handed the
   tokens once. Sessions and tokens are held in memory only, for ten minutes.

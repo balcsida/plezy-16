@@ -550,6 +550,37 @@ channels for device evidence.
   Worker's tests 10/10. In the first full run a debounce test of the Discover
   provider, which waits on real time, failed once; it passes alone and in the
   second run. Device confirmation is pending for all of the above.
+- The signed artifact of run 46768299925 (TPK SHA-256
+  `8a41ced9a1fd2e8aed04e7baa39dde7a0bec9bc3773c1f77173c350dc98d9ca0`) was
+  installed by the operator, who reported the remote dead from the start of
+  the first video, and still dead after opening and closing the home row.
+  Their upload the next morning (`23qkfn`) has its header back and holds one
+  fresh run. Browsing, every key reached Flutter. From starting a video
+  (09:25:14) to Home (09:25:58), 44 s, not one did, while progress reports went
+  out every 10 s and the wake check saw no stall: the app ran, and its window
+  did not have the remote. Home paused the app and the player was released,
+  hiding the video window. After a standby the resume mapped it again, and
+  Back reached Flutter at once. So the first map of the video window took the
+  remote, though it asks for focus skip before its first map as ElmSharp says
+  it must, and the raise after the map restacked Flutter's window without
+  giving it the remote. The host now reports the video window's focus-in and
+  focus-out, and Dart activates Flutter's window when the video window takes
+  the remote, and on each map, under the guards the raise had: never from the
+  background, and after an unreported standby only once a key or a resume
+  shows the app in front. Taken in the background, the remote is given back on
+  the resume. Host checks cover both sides.
+- That upload held no earlier run, though the build that kept one was
+  installed: the previous run's file was read and deleted at each start, so it
+  survived one restart at most. The log on disk is now never cleared at a
+  start; every run appends to it under a line saying when it started, and the
+  upload sends the newest megabyte of it.
+- In the same log Jellyfin answered both stopped reports after 2.2 s, and the
+  route left after its one-second budget: the detail screen refreshed 0.6 to
+  1.2 s before the server had the stop. The refresh on return now waits for
+  the last exit's stopped report, for up to five seconds.
+- `check.sh` passes (335 tests, 5 skipped; 34 Tizen-defined), the full suite
+  passes 8,481 tests (12 skipped), the native player checks pass 10/10 and the
+  geometry checks 11/11. Device confirmation is pending.
 
 ## Verification tiers
 
