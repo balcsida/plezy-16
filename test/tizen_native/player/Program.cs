@@ -88,6 +88,7 @@ class Program
         host.Suspend();
         host.Resume();
         Check(Shown() == 2, "The resume re-map stacks the video window on top again");
+        Check(ElmSharp.Window.Last.PulledUp == 2, "Each map must pull the video window up, or an app opened in between stays over the picture");
     }
     static async Task FocusIsReported()
     {

@@ -632,6 +632,21 @@ channels for device evidence.
   The series' most recent row now wins, and the debug log names the rows.
 - `check.sh` passes (336 tests, 5 skipped; 35 Tizen-defined) and the full
   suite passes 8,485 tests (12 skipped).
+- The operator then reported another app's screen over the picture: they left
+  Plezy for YouTube, came back 45 minutes later with Plezy still running, and
+  every video they opened played under YouTube's paused player screen (title,
+  transport, suggestions), while Plezy's own controls still worked. Their
+  upload (`tcxpff`) has the pause at 21:20:49, the resume at 22:05:40 and four
+  opens after it, each with `video window shown` and the controls activated.
+  So the map was made and reported, and the picture still lay under a window
+  of another app. The likely cause, not confirmed on the TV: the video window
+  is hidden on a pause and shown on the next open, and a show after a hide
+  keeps the window's old place in the stack, below the app opened in between;
+  only the launch request raises anything, and it raises Flutter's window
+  alone. The host now pulls the video window up (`elm_win_raise`) on each
+  map, before Dart activates the controls over it. A reopen still does not
+  map, so nothing new can land over the TV launcher after an unreported
+  standby. Native bridge host checks pass 10/10, and 9/10 without the fix.
 
 ## Verification tiers
 

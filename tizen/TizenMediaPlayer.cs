@@ -301,6 +301,9 @@ namespace Runner
         {
             if (window.IsVisible) return;
             window.Show();
+            // A map after a hide keeps the window's old place in the stack: an app opened since,
+            // left running, stayed above it, and its screen lay over the picture.
+            window.PullUp();
             Emit("shown");
         }
         private void SetRect(IDictionary args)

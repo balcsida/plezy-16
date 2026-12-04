@@ -18,7 +18,9 @@ namespace ElmSharp
         public void Resize(int width, int height) { }
         public void FocusSkip(bool value) { }
         public bool IsVisible { get; private set; }
+        public int PulledUp;
         public void Show() => IsVisible = true;
+        public void PullUp() => PulledUp++;
         public void Hide() => IsVisible = false;
         public void Lower() { }
         public void Unrealize() { }
