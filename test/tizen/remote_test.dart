@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/focus/focusable_wrapper.dart';
 import 'package:plezy/focus/input_mode_tracker.dart';
+import 'package:plezy/main.dart' show remoteKeyLogLine;
 
 void main() {
   for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.select]) {
@@ -50,4 +51,33 @@ void main() {
       expect(node.hasFocus, isTrue);
     }, skip: !const bool.fromEnvironment('TIZEN_BUILD'));
   }
+
+  test('the key log names navigation keys and never what a key types', () {
+    KeyDownEvent down(LogicalKeyboardKey logical, PhysicalKeyboardKey physical, [String? character]) =>
+        KeyDownEvent(physicalKey: physical, logicalKey: logical, character: character, timeStamp: Duration.zero);
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+
+    expect(
+      remoteKeyLogLine(down(LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp), focus),
+      startsWith('Key Arrow Up → '),
+    );
+    expect(
+      remoteKeyLogLine(down(LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter, '\r'), null),
+      'Key Enter → nothing',
+    );
+    expect(remoteKeyLogLine(down(LogicalKeyboardKey.digit4, PhysicalKeyboardKey.digit4, '4'), focus), isNull);
+    expect(remoteKeyLogLine(down(LogicalKeyboardKey.keyA, PhysicalKeyboardKey.keyA, 'a'), focus), isNull);
+    expect(
+      remoteKeyLogLine(
+        KeyUpEvent(
+          physicalKey: PhysicalKeyboardKey.arrowUp,
+          logicalKey: LogicalKeyboardKey.arrowUp,
+          timeStamp: Duration.zero,
+        ),
+        focus,
+      ),
+      isNull,
+    );
+  });
 }

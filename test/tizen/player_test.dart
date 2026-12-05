@@ -260,12 +260,96 @@ void main() {
     await lifecycle(AppLifecycleState.resumed);
     event(player, args, 'shown');
     await Future<void>.delayed(Duration.zero);
-    expect(raised, ['raiseWindow']);
+    expect(raised, ['activateWindow']);
     // Home: the launcher is now on top, and raising would cover it again.
     await lifecycle(AppLifecycleState.paused);
     event(player, args, 'shown');
     await Future<void>.delayed(Duration.zero);
-    expect(raised, ['raiseWindow']);
+    expect(raised, ['activateWindow']);
+  });
+
+  test('the remote goes back to the controls when the video window takes it, never in the background', () async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Future<void> lifecycle(AppLifecycleState state) => messenger.handlePlatformMessage(
+      SystemChannels.lifecycle.name,
+      SystemChannels.lifecycle.codec.encodeMessage(state.toString()),
+      (_) {},
+    );
+    const window = MethodChannel('tizen/internal/window');
+    final raised = <String>[];
+    messenger.setMockMethodCallHandler(window, (call) async {
+      raised.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(window, null));
+    addTearDown(() => lifecycle(AppLifecycleState.resumed));
+    final player = PlayerTizen();
+    addTearDown(player.dispose);
+    await player.open(Media('https://example.test/video.mp4'), play: false);
+    final args = Map.of(calls.last.arguments as Map);
+    await lifecycle(AppLifecycleState.resumed);
+
+    // As on the TV: the first map took the remote, after the raise for the map.
+    event(player, args, 'focused', {'value': true, 'session': -1});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow'], reason: 'any session: the window is the same');
+    event(player, args, 'focused', {'value': false});
+
+    // Taken in the background, it is given back on the resume.
+    await lifecycle(AppLifecycleState.paused);
+    event(player, args, 'focused', {'value': true});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow'], reason: 'the launcher is on top');
+    await lifecycle(AppLifecycleState.resumed);
+    PlayerTizen.releaseRaiseHold();
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow', 'activateWindow']);
+
+    // Flutter's window has it again: a later resume activates nothing.
+    event(player, args, 'focused', {'value': false});
+    PlayerTizen.releaseRaiseHold();
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow', 'activateWindow']);
+  });
+
+  test('a key that missed the controls, or a video that starts, gives them the remote', () async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const window = MethodChannel('tizen/internal/window');
+    final raised = <String>[];
+    messenger.setMockMethodCallHandler(window, (call) async {
+      raised.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(window, null));
+    addTearDown(PlayerTizen.releaseRaiseHold);
+    await messenger.handlePlatformMessage(
+      SystemChannels.lifecycle.name,
+      SystemChannels.lifecycle.codec.encodeMessage(AppLifecycleState.resumed.toString()),
+      (_) {},
+    );
+    final player = PlayerTizen();
+    addTearDown(player.dispose);
+    await player.open(Media('https://example.test/video.mp4'), play: false);
+    var args = Map.of(calls.last.arguments as Map);
+
+    // As on the TV: the remote was lost while the first video started. Once it plays, the
+    // controls take the remote again, once an open.
+    event(player, args, 'position', {'positionMs': 0});
+    event(player, args, 'position', {'positionMs': 250});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow']);
+
+    // A key the host saw went past Flutter's window: the app is in front, held raise or not.
+    PlayerTizen.holdRaiseUntilInput();
+    event(player, args, 'strayKey', {'key': 'Up', 'session': -1});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow', 'activateWindow']);
+
+    await player.open(Media('https://example.test/next.mp4'), play: false);
+    args = Map.of(calls.last.arguments as Map);
+    event(player, args, 'position', {'positionMs': 0});
+    await Future<void>.delayed(Duration.zero);
+    expect(raised, ['activateWindow', 'activateWindow', 'activateWindow'], reason: 'the hold went with the key');
   });
 
   test('after a standby nobody reported, the controls wait for a key before rising', () async {
@@ -302,7 +386,7 @@ void main() {
     );
     expect(HardwareKeyboard.instance.handleKeyEvent(key), isFalse, reason: 'the key still reaches the app');
     await Future<void>.delayed(Duration.zero);
-    expect(raised, ['raiseWindow']);
+    expect(raised, ['activateWindow']);
     HardwareKeyboard.instance.handleKeyEvent(
       const KeyUpEvent(
         physicalKey: PhysicalKeyboardKey.arrowDown,
@@ -315,9 +399,9 @@ void main() {
     PlayerTizen.holdRaiseUntilInput();
     PlayerTizen.releaseRaiseHold();
     await Future<void>.delayed(Duration.zero);
-    expect(raised, ['raiseWindow']);
+    expect(raised, ['activateWindow']);
     event(player, args, 'shown');
     await Future<void>.delayed(Duration.zero);
-    expect(raised, ['raiseWindow', 'raiseWindow'], reason: 'released, a map raises at once again');
+    expect(raised, ['activateWindow', 'activateWindow'], reason: 'released, a map raises at once again');
   });
 }

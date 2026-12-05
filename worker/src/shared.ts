@@ -34,3 +34,14 @@ export function sourceOf(request: Request): string {
 	while (groups.length + end.length < 8) groups.push("0");
 	return [...groups, ...end].slice(0, 4).join(":");
 }
+
+// Whether the request carries the operator's token. Both are hashed first, so the
+// comparison takes as long whatever the length or the first wrong character.
+export async function isOperator(request: Request, token: string | undefined): Promise<boolean> {
+	const given = request.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+	if (!token || !given) return false;
+	const [a, b] = await Promise.all(
+		[given, token].map((value) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
+	);
+	return crypto.subtle.timingSafeEqual(a, b);
+}

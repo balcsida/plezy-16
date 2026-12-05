@@ -502,6 +502,151 @@ channels for device evidence.
   byte for byte. The app sends a log only when asked to, whole and in one
   request, so an upload is one request of the plan's 100,000 a day. Not
   tried: an upload from the TV.
+- The operator then reported three faults on the 2.26.0 build with our
+  services: Home's progress is not refreshed after leaving a video with Back;
+  mid-video the remote stops controlling the app until Home, which leaves
+  the video; and subtitles are not kept from one episode to the next. They
+  had uploaded logs from the TV but kept none of the IDs, and the Worker could
+  only read a log by its ID. With the operator's token, `GET /logs` now lists
+  the logs held (deployed as version `d5b41f9a`; the token is the Worker
+  secret `LOGS_ADMIN_TOKEN`). It listed three, so uploads from the TV work:
+  `d96e0y` (29 November, info level), `1bq9ny` (30 November) and `5jr455`
+  (1 December), both with debug logging. Each starts with a fresh start of
+  the app and ends seconds after it: the run that went wrong was gone, as the
+  log is kept in memory only. In `d96e0y` a video opened at 31:47, stood still
+  for 1.5 s after it started, and was left with Back ten seconds later, after
+  which Home fetched its Continue Watching twice; nothing failed at info level.
+- On the host, Back after a Home and back, and after a wake the app was not
+  told about, reports the position the viewer left at and tells the screens
+  below (`test/tizen/player_back_screen_test.dart`, the wake case run by
+  hand). The stale progress is therefore not reproduced; its cause is on the
+  TV. The Tizen build now also writes its log to a file, line by line, and the
+  next run uploads that file ahead of its own lines, so a log taken after a
+  restart holds the run before it. The upload also has its header back (the
+  app's version, the Tizen build and the model): the device lookup threw on
+  Tizen, so no upload from the TV had it. Logged with it: each remote key that
+  reaches Flutter with what held focus (never a key that types something),
+  the lifecycle and the view's focus events, every stall of a second or more
+  of the main thread, which the UI isolate shares on Tizen (flutter-tizen's
+  default policy), host calls answered after a second or more, the host's
+  position read when it held the thread, each in-place reload and rebuild,
+  and the controls raise. These tell apart keys that no longer reach Flutter
+  (another window has the remote), keys that land on a control with no
+  handler, and a main thread held by the TV's player.
+- Upstream fixed the last of those on 15 November (`408da1ab`, #3022, after
+  2.26.0): a reload in place unmounted the focused button, focus fell to the
+  controls' own scope, and no key handler answered there until Back. The
+  Tizen build reloads in place on every resume and every wake, so the fix is
+  taken as it stands; its own tests pass here.
+- A subtitle the TV shows comes from a WebVTT sidecar fetched from Jellyfin's
+  generic subtitle path, and a progress report named a sidecar's row only if
+  the sidecar's URL held the row's delivery URL, which that path never does.
+  The pick went unreported, so Jellyfin never remembered it for the next
+  episode. The sidecars an open fetched now name their row; a test fails if
+  the row is matched by URL alone again. Not known yet: whether the operator
+  goes to the next episode from the player, which carries the pick itself.
+- `check.sh` passes (334 tests, 5 skipped; 33 Tizen-defined), the full suite
+  passes 8,480 tests (12 skipped), the native player checks pass 9/9 and the
+  Worker's tests 10/10. In the first full run a debounce test of the Discover
+  provider, which waits on real time, failed once; it passes alone and in the
+  second run. Device confirmation is pending for all of the above.
+- The signed artifact of run 46768299925 (TPK SHA-256
+  `8a41ced9a1fd2e8aed04e7baa39dde7a0bec9bc3773c1f77173c350dc98d9ca0`) was
+  installed by the operator, who reported the remote dead from the start of
+  the first video, and still dead after opening and closing the home row.
+  Their upload the next morning (`23qkfn`) has its header back and holds one
+  fresh run. Browsing, every key reached Flutter. From starting a video
+  (09:25:14) to Home (09:25:58), 44 s, not one did, while progress reports went
+  out every 10 s and the wake check saw no stall: the app ran, and its window
+  did not have the remote. Home paused the app and the player was released,
+  hiding the video window. After a standby the resume mapped it again, and
+  Back reached Flutter at once. So the first map of the video window took the
+  remote, though it asks for focus skip before its first map as ElmSharp says
+  it must, and the raise after the map restacked Flutter's window without
+  giving it the remote. The host now reports the video window's focus-in and
+  focus-out, and Dart activates Flutter's window when the video window takes
+  the remote, and on each map, under the guards the raise had: never from the
+  background, and after an unreported standby only once a key or a resume
+  shows the app in front. Taken in the background, the remote is given back on
+  the resume. Host checks cover both sides.
+- That upload held no earlier run, though the build that kept one was
+  installed: the previous run's file was read and deleted at each start, so it
+  survived one restart at most. The log on disk is now never cleared at a
+  start; every run appends to it under a line saying when it started, and the
+  upload sends the newest megabyte of it.
+- In the same log Jellyfin answered both stopped reports after 2.2 s, and the
+  route left after its one-second budget: the detail screen refreshed 0.6 to
+  1.2 s before the server had the stop. The refresh on return now waits for
+  the last exit's stopped report, for up to five seconds.
+- `check.sh` passes (335 tests, 5 skipped; 34 Tizen-defined), the full suite
+  passes 8,481 tests (12 skipped), the native player checks pass 10/10 and the
+  geometry checks 11/11. Device confirmation is pending.
+- With the signed artifact of run 46851331502 (TPK SHA-256
+  `fc2130d7f3bfbe45ce5cdce1bfd3833f97af93b7915efcb9cb931cd02f057a2f`) the
+  remote died again in the first video after a start. The upload (`18pnzj`)
+  holds that run and the morning's, so the log on disk works. Flutter's window
+  was activated 1 ms after the video window was mapped; no key reached Flutter
+  for 34 s; the video window never reported taking the remote; and the app was
+  neither paused nor resumed. The operator got the remote back with Home, then
+  Plezy's own tile in the home row, so the system activating the app did what
+  the app's activation at the map did not. In both logs only the first video
+  after a start lost the remote; one started after a resume kept it. The likely
+  reading is that the window manager hands the remote on when the video window
+  first shows content, after the activation at the map. The host now watches
+  every key that reaches the app: the embedder stops the keys of Flutter's
+  window, and it registered first, so any key the host sees went to another of
+  the app's windows, and Dart activates Flutter's window. Each open also
+  activates it again once playing. If neither appears in the next log, the keys
+  go to another process.
+- In the same log Home refreshed Continue Watching 0.3 to 0.5 s before
+  Jellyfin answered the stop (2.1 s); the operator starts videos from there.
+  Home now waits for the stop report as the detail page does.
+- `check.sh` passes (336 tests, 5 skipped; 35 Tizen-defined), the full suite
+  passes 8,482 tests (12 skipped) and the native player checks pass 10/10. The
+  host's C# also compiles against the API 6 reference assemblies at C# 7.3,
+  which the TV build uses; a lambda discard had failed run 46848132416.
+- With the signed artifact of run 46891595907 (source revision `74e0a41b`,
+  TPK SHA-256
+  `c189f9f4fa2c9d29eae92a03648fa6a77466c0d5c91387e2958df92dcd6f79ae`) the
+  operator reported that the remote "seems to work" in the first video after
+  a start. This is functional confirmation by observation. No log was
+  uploaded, so which of the two ways back took effect, and whether a first key
+  is lost, is not known. Progress after Back and subtitles on the next episode
+  are not reported yet.
+- The operator then reported English subtitles off on the next Ted Lasso
+  episode, and Ted Lasso never on Home: the series is reached through the
+  library each time. In their upload (`x3jqsj`, three runs kept) Play Next
+  carried the subtitle as an intent (English, subrip), and it was declined at
+  the next episode's catalog before the open, so no sidecar was fetched and
+  the subtitle stayed off. The carry scored a row its title names exactly and
+  one that merely contains it alike (3), so "English" tied with a row such as
+  "English [SDH]", and a tie at the top declines. An exact title now scores 4
+  in the subtitle carry; a pair it cannot tell apart still declines, as
+  upstream requires (#1717). The catalog itself is not in the log, so the
+  SDH row is inferred; a declined carry now logs the rows it weighed.
+- The same log shows Jellyfin's Next Up carrying Ted Lasso on every refresh
+  (the series was looked up for its last play date). Continue Watching keeps
+  one row a series, and an in-progress episode always won over Next Up, so an
+  episode left half-watched long ago could stand for the series with its old
+  date at the end of the shelf. Not confirmed: the rows are not in the log.
+  The series' most recent row now wins, and the debug log names the rows.
+- `check.sh` passes (336 tests, 5 skipped; 35 Tizen-defined) and the full
+  suite passes 8,485 tests (12 skipped).
+- The operator then reported another app's screen over the picture: they left
+  Plezy for YouTube, came back 45 minutes later with Plezy still running, and
+  every video they opened played under YouTube's paused player screen (title,
+  transport, suggestions), while Plezy's own controls still worked. Their
+  upload (`tcxpff`) has the pause at 21:20:49, the resume at 22:05:40 and four
+  opens after it, each with `video window shown` and the controls activated.
+  So the map was made and reported, and the picture still lay under a window
+  of another app. The likely cause, not confirmed on the TV: the video window
+  is hidden on a pause and shown on the next open, and a show after a hide
+  keeps the window's old place in the stack, below the app opened in between;
+  only the launch request raises anything, and it raises Flutter's window
+  alone. The host now pulls the video window up (`elm_win_raise`) on each
+  map, before Dart activates the controls over it. A reopen still does not
+  map, so nothing new can land over the TV launcher after an unreported
+  standby. Native bridge host checks pass 10/10, and 9/10 without the fix.
 
 ## Verification tiers
 

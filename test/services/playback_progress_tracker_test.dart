@@ -751,6 +751,50 @@ void main() {
       expect(client.playbackStreamSelections.last.subtitleStreamIndex, 3);
     });
 
+    test('a sidecar fetched from the generic subtitle path is reported as its own row', () async {
+      final client = _FakePlexClient();
+      const audio = AudioTrack(id: '1', language: 'hun');
+      // A row the server gave no delivery URL, or any row on the Tizen build,
+      // is fetched from the generic path: its URL holds no row key to match.
+      const sidecar = SubtitleTrack(
+        id: 'external_1',
+        language: 'hun',
+        codec: 'webvtt',
+        isExternal: true,
+        uri: 'https://jf.example/Videos/42/source-1/Subtitles/5/Stream.vtt?api_key=token',
+      );
+      final player = _FakePlayer(
+        position: const Duration(seconds: 5),
+        duration: const Duration(seconds: 100),
+        tracks: const Tracks(audio: [audio], subtitle: [sidecar]),
+        track: const TrackSelection(audio: audio, subtitle: sidecar),
+      );
+      final mediaInfo = MediaSourceInfo(
+        videoUrl: '',
+        audioTracks: [MediaAudioTrack(id: 1, languageCode: 'hun', selected: true)],
+        subtitleTracks: [
+          MediaSubtitleTrack(id: 4, languageCode: 'hun', codec: 'subrip', selected: false, forced: true),
+          MediaSubtitleTrack(id: 5, languageCode: 'hun', codec: 'subrip', selected: false, forced: false),
+        ],
+        chapters: const [],
+        mediaSourceId: 'source-1',
+      );
+      final tracker = PlaybackProgressTracker(
+        client: client,
+        metadata: testMediaItem(id: '42', backend: MediaBackend.jellyfin, kind: MediaKind.episode, serverId: 'srv'),
+        player: player,
+        isOffline: false,
+        mediaInfo: mediaInfo,
+        sidecarSourceStreamId: (uri) => uri == sidecar.uri ? 5 : null,
+      );
+      addTearDown(tracker.dispose);
+
+      await tracker.sendProgress('stopped');
+
+      // Unreported, Jellyfin never learns the pick and the next episode opens without it.
+      expect(client.playbackStreamSelections.single.subtitleStreamIndex, 5);
+    });
+
     test('a burned-in subtitle is reported as its source stream, not as off', () async {
       final client = _FakePlexClient();
       const audio = AudioTrack(id: '1', language: 'jpn');

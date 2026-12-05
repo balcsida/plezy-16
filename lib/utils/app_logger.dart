@@ -39,9 +39,13 @@ class MemoryLogOutput {
   static final ListQueue<LogEntry> _logs = ListQueue<LogEntry>();
   static int _currentSize = 0;
 
+  /// Also handed every entry, when set: the Tizen build keeps the log on disk.
+  static void Function(LogEntry entry)? onAdd;
+
   /// Append [entry], evicting the oldest entries once the buffer exceeds
   /// [maxLogSizeBytes] — O(1) with ListQueue.
   static void add(LogEntry entry) {
+    onAdd?.call(entry);
     _logs.add(entry);
     _currentSize += entry.estimatedSize;
     while (_currentSize > maxLogSizeBytes && _logs.isNotEmpty) {
@@ -55,6 +59,19 @@ class MemoryLogOutput {
     _logs.clear();
     _currentSize = 0;
   }
+}
+
+/// One entry as Settings > Logs copies and uploads it.
+String formatLogEntry(LogEntry log) {
+  final t = log.timestamp;
+  String pad(int value, [int width = 2]) => value.toString().padLeft(width, '0');
+  final text = StringBuffer(
+    '[${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)}.${pad(t.millisecond, 3)}] '
+    '[${log.level.name.toUpperCase()}] ${log.message}',
+  );
+  if (log.error != null) text.write('\nError: ${log.error}');
+  if (log.stackTrace != null) text.write('\nStack trace:\n${log.stackTrace}');
+  return text.toString();
 }
 
 /// Custom log printer that also stores error and stack trace information

@@ -558,6 +558,7 @@ Future<bool?> navigateToVideoPlayerWithRefresh(
     isLaunchCurrent: isLaunchCurrent,
   );
 
+  await VideoPlayerScreenState.afterLastStopReport();
   appLogger.d('Returned from playback, refreshing metadata');
 
   if (!isOffline && onRefresh != null && context.mounted && (isLaunchCurrent?.call() ?? true)) {

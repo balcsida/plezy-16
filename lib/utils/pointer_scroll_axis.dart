@@ -1,7 +1,11 @@
+import 'dart:ui' show ViewFocusEvent;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'app_logger.dart';
 import 'memory_pressure_breadcrumbs.dart';
+import 'platform_detector.dart';
 import 'semantics_tree_gate.dart';
 
 /// Collapses a diagonal scroll signal onto the axis the viewer actually moved.
@@ -69,5 +73,16 @@ class PlezyWidgetsBinding extends WidgetsFlutterBinding
       _initialized = true;
     }
     return WidgetsBinding.instance;
+  }
+
+  @override
+  void handleViewFocusChanged(ViewFocusEvent event) {
+    super.handleViewFocusChanged(event);
+    // The Tizen embedder says "focused" once, on the first resume. A View that
+    // missed it asks the embedder for focus on every focus change, which
+    // activates the window, over the TV launcher too.
+    if (PlatformDetector.isTizen()) {
+      appLogger.d('View focus: ${event.state.name}${renderViews.isEmpty ? ', before the view existed' : ''}');
+    }
   }
 }

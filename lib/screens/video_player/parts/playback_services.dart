@@ -519,6 +519,10 @@ extension _VideoPlayerPlaybackServiceMethods on VideoPlayerScreenState {
           );
           return burned ? sourceStreamId : null;
         },
+        sidecarSourceStreamId: (uri) => _playbackSession?.context.result.subtitleSidecars
+            .where((sidecar) => sidecar.track.uri == uri)
+            .firstOrNull
+            ?.sourceStreamId,
         onPausedKeepalive: mediaClient is PlexClient && effectivePlayMethod == 'Transcode'
             ? () => mediaClient.pingTranscodeSession(_playbackTranscodeSessionId)
             : null,
