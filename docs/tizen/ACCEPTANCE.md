@@ -647,6 +647,21 @@ channels for device evidence.
   map, before Dart activates the controls over it. A reopen still does not
   map, so nothing new can land over the TV launcher after an unreported
   standby. Native bridge host checks pass 10/10, and 9/10 without the fix.
+- The signed artifact of `workflow_dispatch` run 47551364063 (source revision
+  `c167a713`, TPK SHA-256
+  `b932a429385a097f94c1511ec67090eff231103b9eda64032ec5392729a4717a`) matched
+  `SHA256SUMS` locally and inside the deploy container. The first attempt was
+  refused with `Author certificate not match`: the operator's last installs
+  had gone through a tool that signs with its own author. The operator then
+  reset the TV, and SDK SDB 4.2.36 reported `install completed` as a fresh
+  install, so sign-ins and settings start over; `applist` lists
+  `com.balcsida.plezy16`. Two things kept the TV from answering before that:
+  it serves one SDB client at a time, and another SDB server on the same host
+  held the connection (the TV accepts the TCP connection and resets the
+  handshake); and the SDK's `tizen install` unpacks the manifest beside the
+  TPK, so it fails with a `NullPointerException` in a directory its user
+  cannot write to. Not launched or observed: whether another app's screen
+  still lies over the picture is the operator's to confirm.
 
 ## Verification tiers
 
