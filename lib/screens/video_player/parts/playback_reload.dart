@@ -391,6 +391,7 @@ extension _VideoPlayerReloadMethods on VideoPlayerScreenState {
     String reason = 'media reload',
   }) async {
     if (_shuttingDown) return MediaReloadOutcome.superseded;
+    appLogger.i('Reloading in place: $reason');
     if (widget.isLive) {
       _clearEpisodeLoadingFlags();
       return MediaReloadOutcome.rejected;

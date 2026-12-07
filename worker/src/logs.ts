@@ -45,6 +45,22 @@ export class Logs extends DurableObject {
 		return Response.json({ id }, { headers: NO_STORE });
 	}
 
+	// The logs still held, newest first and without their bodies.
+	list(): Response {
+		const held = this.ctx.storage.sql
+			.exec(
+				"SELECT id, created, length(body) AS bytes FROM logs WHERE created > ? ORDER BY created DESC",
+				Date.now() - MAX_AGE,
+			)
+			.toArray()
+			.map(({ id, created, bytes }) => ({
+				id,
+				created: new Date(Number(created)).toISOString(),
+				bytes,
+			}));
+		return Response.json(held, { headers: NO_STORE });
+	}
+
 	get(source: string, typed: string): Response {
 		const sql = this.ctx.storage.sql;
 		const now = Date.now();

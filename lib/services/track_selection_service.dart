@@ -368,10 +368,33 @@ MediaSubtitleTrack? findSourceTrackForIntent(SubtitleIntent intent, List<MediaSu
     isSelectable: (_) => true,
     classMatches: (row) => row.effectiveForced == intent.forced,
     language: (row) => row.languageCode ?? row.language,
-    titleScore: (row) => _titleScore(intent.title, row.title, row.displayTitle),
+    titleScore: (row) => _intentTitleScore(intent.title, row.title, row.displayTitle),
     codecMatches: (row) => _subtitleCodecsMatch(intent.codec, row.codec),
     extraScore: (row) => intent.isExternal == row.isExternal ? 1 : 0,
   );
+}
+
+/// [_titleScore] for a subtitle carry: the row the carried title names outranks
+/// one that merely contains it. Both score 3 there, so "English" tied with
+/// "English [SDH]" and the tie turned the viewer's subtitles off on the next
+/// episode.
+int _intentTitleScore(String? carried, String? title, String? displayTitle) {
+  final score = _titleScore(carried, title, displayTitle);
+  if (score != 3) return score;
+  final named = carried!.toLowerCase().trim();
+  return title?.toLowerCase().trim() == named || displayTitle?.toLowerCase().trim() == named ? 4 : 3;
+}
+
+/// The rows a declined carry was weighed against, for the log: the intent's
+/// language only, so a long catalog stays one line.
+String _describeRows(List<MediaSubtitleTrack>? rows, String? language) {
+  final weighed = [
+    for (final row in rows ?? const <MediaSubtitleTrack>[])
+      if (language == null || _languagesMatch(language, row.languageCode ?? row.language)) row,
+  ];
+  if (weighed.isEmpty) return 'no ${language ?? ''} rows'.replaceAll('  ', ' ');
+  return 'rows: ${weighed.take(8).map((row) => '#${row.id} "${row.title ?? row.displayTitle ?? ''}" ${row.codec}'
+      '${row.effectiveForced ? ' forced' : ''}${row.isExternal ? ' ext' : ''}').join(', ')}';
 }
 
 /// Native-track twin of [findSourceTrackForIntent], for catalogs the source
@@ -383,7 +406,7 @@ SubtitleTrack? findNativeTrackForIntent(SubtitleIntent intent, List<SubtitleTrac
     isSelectable: (track) => track.id != SubtitleTrack.auto.id && track.id != SubtitleTrack.off.id,
     classMatches: (track) => track.effectiveForced == intent.forced,
     language: (track) => track.language,
-    titleScore: (track) => _titleScore(intent.title, track.title, null),
+    titleScore: (track) => _intentTitleScore(intent.title, track.title, null),
     codecMatches: (track) => _subtitleCodecsMatch(intent.codec, track.codec),
     extraScore: (track) => intent.isExternal == track.isExternal ? 1 : 0,
   );
@@ -1092,7 +1115,11 @@ class TrackSelectionService {
             return null;
           }
         }
-        appLogger.d('Subtitle intent declined: $intent');
+        if (debugLoggingEnabled) {
+          appLogger.d(
+            'Subtitle intent declined: $intent; ${_describeRows(plexMediaInfo?.subtitleTracks, intent.language)}',
+          );
+        }
     }
 
     // Priority 2: Trust the server's selected track. Plex computes this from

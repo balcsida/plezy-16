@@ -10,15 +10,43 @@ namespace ElmSharp
 {
     public class Window
     {
-        public Window(string name) { }
+        public static Window Last;
+        public readonly List<SmartEvent> Signals = new List<SmartEvent>();
+        public Window(string name) => Last = this;
+        public void Signal(string name) => Signals.FindAll(signal => signal.Name == name).ForEach(signal => signal.Raise());
         public (int Width, int Height) ScreenSize => (1920, 1080);
         public void Resize(int width, int height) { }
         public void FocusSkip(bool value) { }
         public bool IsVisible { get; private set; }
+        public int PulledUp;
         public void Show() => IsVisible = true;
+        public void PullUp() => PulledUp++;
         public void Hide() => IsVisible = false;
         public void Lower() { }
         public void Unrealize() { }
+    }
+    public class SmartEvent : IDisposable
+    {
+        public SmartEvent(Window sender, string name) { Name = name; sender.Signals.Add(this); }
+        public string Name { get; }
+        public event EventHandler On;
+        public void Raise() => On?.Invoke(this, EventArgs.Empty);
+        public void Dispose() { }
+    }
+    public enum EcoreEventType { KeyDown }
+    public class EcoreKeyEventArgs : EventArgs
+    {
+        public string KeyName { get; set; }
+        public static EcoreKeyEventArgs Create(IntPtr data, EcoreEventType type, IntPtr info) => new EcoreKeyEventArgs();
+    }
+    public class EcoreEvent<TEventArgs> : IDisposable where TEventArgs : EventArgs
+    {
+        public delegate TEventArgs EventInfoParser(IntPtr data, EcoreEventType type, IntPtr info);
+        public static readonly List<EcoreEvent<TEventArgs>> Live = new List<EcoreEvent<TEventArgs>>();
+        public EcoreEvent(EcoreEventType type, EventInfoParser parser) => Live.Add(this);
+        public event EventHandler<TEventArgs> On;
+        public void Raise(TEventArgs args) => On?.Invoke(this, args);
+        public void Dispose() => Live.Remove(this);
     }
     public static class EcoreMainloop
     {

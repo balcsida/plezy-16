@@ -19,6 +19,8 @@ namespace Runner
         private readonly MethodChannel methods = new MethodChannel("com.plezy/tizen_player");
         private readonly EventChannel events = new EventChannel("com.plezy/tizen_player/events");
         private readonly Window window = new Window("plezy-video");
+        private readonly SmartEvent focusIn, focusOut;
+        private readonly EcoreEvent<EcoreKeyEventArgs> strayKeys;
         private IEventSink sink;
         private MediaPlayer player;
         private CancellationTokenSource preparing;
@@ -35,6 +37,16 @@ namespace Runner
             var size = window.ScreenSize;
             window.Resize(size.Width, size.Height);
             window.FocusSkip(true);
+            // Asked for before the first map, as ElmSharp says it must be, and still the TV's first
+            // map took the remote from Flutter's window. Dart gives it back when told.
+            focusIn = new SmartEvent(window, "focus,in");
+            focusIn.On += (sender, args) => Emit("focused", new Dictionary<string, object> { ["value"] = true });
+            focusOut = new SmartEvent(window, "focus,out");
+            focusOut.On += (sender, args) => Emit("focused", new Dictionary<string, object> { ["value"] = false });
+            // The embedder takes the keys sent to Flutter's window and stops them there, and it
+            // registered first: a key that reaches this handler went to another window of the app.
+            strayKeys = new EcoreEvent<EcoreKeyEventArgs>(EcoreEventType.KeyDown, EcoreKeyEventArgs.Create);
+            strayKeys.On += (sender, args) => Emit("strayKey", new Dictionary<string, object> { ["key"] = args.KeyName ?? "" });
             bounds = new Rectangle(0, 0, size.Width, size.Height);
             methods.SetMethodCallHandler(Handle);
             events.SetStreamHandler(this);
@@ -237,7 +249,15 @@ namespace Runner
             data["event"] = name; data["instanceId"] = owner; data["session"] = session;
             sink?.Success(new Dictionary<string, object> { ["type"] = "event", ["name"] = "tizen", ["data"] = data });
         }
-        private void Position() => Emit("position", new Dictionary<string, object> { ["positionMs"] = player.GetPlayPosition() });
+        private void Position()
+        {
+            // Dart runs on this thread too: a read that blocks it holds the remote as long.
+            var started = Environment.TickCount;
+            var position = player.GetPlayPosition();
+            var took = Environment.TickCount - started;
+            if (took >= 500) Emit("blocked", new Dictionary<string, object> { ["call"] = "position", ["ms"] = took });
+            Emit("position", new Dictionary<string, object> { ["positionMs"] = position });
+        }
         private void Play()
         {
             if (suspended) throw new InvalidOperationException("Application suspended");
@@ -274,13 +294,16 @@ namespace Runner
             suspended = false; // Restore the paused picture, never autoplay.
             if (player?.Display != null) ShowWindow();
         }
-        // Mapping stacks the video window above Flutter's and hides the controls. Dart raises
+        // Mapping stacks the video window above Flutter's and hides the controls. Dart activates
         // Flutter's window back over it: only the embedder's window channel can, and it answers
         // Dart, not C#. Window.Lower() is no substitute; it also sinks below the TV launcher.
         private void ShowWindow()
         {
             if (window.IsVisible) return;
             window.Show();
+            // A map after a hide keeps the window's old place in the stack: an app opened since,
+            // left running, stayed above it, and its screen lay over the picture.
+            window.PullUp();
             Emit("shown");
         }
         private void SetRect(IDictionary args)
@@ -338,6 +361,7 @@ namespace Runner
             if (disposed) return;
             Release(); disposed = true; sink = null;
             methods.SetMethodCallHandler(null); events.SetStreamHandler(null);
+            focusIn.Dispose(); focusOut.Dispose(); strayKeys.Dispose();
             window.Unrealize();
         }
     }

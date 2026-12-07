@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../utils/app_logger.dart';
+
 /// How often the clocks are compared: the longest a wake goes unnoticed.
 const Duration wakeCheckPeriod = Duration(seconds: 2);
 
@@ -29,9 +31,14 @@ const Duration wakeSettle = Duration(seconds: 12);
 // wake and costs one needless rebuild; compare against a boot-time clock from
 // the host if a trace ever shows it.
 class WakeDetector {
-  WakeDetector({required this.onWake, this.onSleep, DateTime Function()? wallClock, Duration Function()? monotonic})
-    : _wallClock = wallClock ?? _systemClock,
-      _monotonic = monotonic ?? _processClock;
+  WakeDetector({
+    required this.onWake,
+    this.onSleep,
+    this.logGaps = false,
+    DateTime Function()? wallClock,
+    Duration Function()? monotonic,
+  }) : _wallClock = wallClock ?? _systemClock,
+       _monotonic = monotonic ?? _processClock;
 
   /// Moves the default wall clock, as a standby the process never saw does.
   @visibleForTesting
@@ -47,6 +54,11 @@ class WakeDetector {
   /// Called as soon as a gap is seen, before it settles into a wake: the
   /// panel may still be dark, or the TV may have woken behind its launcher.
   final void Function()? onSleep;
+
+  /// Logs every gap, a stall of a second or more too. The UI isolate runs on
+  /// the TV's main thread, so a native call that blocks it reads as a gap and
+  /// stops the remote for as long. One detector logs for the app.
+  final bool logGaps;
   final DateTime Function() _wallClock;
   final Duration Function() _monotonic;
 
@@ -88,6 +100,15 @@ class WakeDetector {
         : frozen >= wakeGapThreshold
         ? frozen
         : null;
+    if (logGaps && (missed != null || frozen >= const Duration(seconds: 1))) {
+      final what = suspended >= wakeGapThreshold ? 'the wall clock ran ahead' : 'the app stood still';
+      final gap = '$what for ${(missed ?? frozen).inMilliseconds} ms';
+      if (missed == null) {
+        appLogger.d('Wake check: $gap');
+      } else {
+        appLogger.i('Wake check: $gap, waiting for a wake');
+      }
+    }
     if (missed != null) {
       // Stopped again before it settled: the wait starts over.
       _missed = missed;
@@ -99,6 +120,7 @@ class WakeDetector {
     // Counted in checks, which stop with the process, not read off a clock.
     if (waited == null || wakeCheckPeriod * ++_checksSinceWake < wakeSettle) return;
     _missed = null;
+    if (logGaps) appLogger.i('Wake check: running again after ${waited.inMilliseconds} ms, taken as a wake');
     onWake(waited);
   }
 }

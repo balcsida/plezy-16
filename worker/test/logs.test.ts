@@ -43,6 +43,22 @@ it("refuses what the server refuses", async () => {
 	expect((await SELF.fetch("https://example.com/elsewhere")).status).toBe(404);
 });
 
+it("lists the logs held to the operator alone", async () => {
+	const { id } = await (await upload("192.0.2.5")).json<{ id: string }>();
+	const list = (authorization?: string) =>
+		SELF.fetch("https://example.com/logs", {
+			headers: authorization ? { Authorization: authorization } : {},
+		});
+	expect((await list()).status).toBe(405);
+	expect((await list("Bearer operator-tokem")).status).toBe(405);
+	expect((await list("operator-token")).status).toBe(405);
+
+	const listed = await list("Bearer operator-token");
+	expect(listed.status).toBe(200);
+	expect(listed.headers.get("Cache-Control")).toBe("private, no-store");
+	expect(await listed.json()).toContainEqual({ id, created: expect.any(String), bytes: 11 });
+});
+
 it("keeps ten logs an address, for three days, and slows guessing", async () => {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	let id = "";

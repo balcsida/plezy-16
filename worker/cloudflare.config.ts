@@ -23,6 +23,9 @@ export default defineConfig({
 			// Required once AniList is on, and a deploy fails without it. Set with:
 			// cf workers secrets update ANILIST_CLIENT_SECRET --worker tizenhat --type secret_text
 			ANILIST_CLIENT_SECRET: ANILIST_CLIENT_ID !== "" && bindings.secret(),
+			// The operator's token for the list of held logs (GET /logs). Set with:
+			// cf workers secrets update LOGS_ADMIN_TOKEN --worker tizenhat --type secret_text
+			LOGS_ADMIN_TOKEN: bindings.secret(),
 		},
 		exports: {
 			Logs: exports.durableObject({ storage: "sqlite" }),

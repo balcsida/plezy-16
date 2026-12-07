@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:device_info_plus_tizen/device_info_plus_tizen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:plezy/utils/media_server_http_client.dart';
@@ -25,6 +26,7 @@ import '../../services/startup_diagnostics.dart';
 import '../../services/video_decode_capabilities.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/formatters.dart';
+import '../../utils/persisted_log.dart';
 import '../../utils/platform_detector.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/desktop_app_bar.dart';
@@ -165,6 +167,12 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
       final info = await deviceInfo.macOsInfo;
       buffer.writeln('macOS ${info.osRelease}');
       buffer.writeln(info.model);
+    } else if (PlatformDetector.isTizen()) {
+      // linuxInfo has no Tizen implementation: it threw, and every upload from
+      // the TV went without this header, version included.
+      final info = await DeviceInfoPluginTizen().tizenInfo;
+      buffer.writeln('Tizen ${info.platformVersion} (${info.buildString})');
+      buffer.writeln('${info.modelName}');
     } else if (Platform.isLinux) {
       final info = await deviceInfo.linuxInfo;
       buffer.writeln('Linux ${info.versionId ?? info.id}');
@@ -212,6 +220,7 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
     // logs drops it too, or it would silently reappear in the next upload.
     // Awaited before rebuilding so the banner cannot survive the clear.
     await StartupDiagnosticsStore.clear();
+    PersistedLog.clear();
     if (!mounted) return;
     setState(() {
       MemoryLogOutput.clearLogs();
@@ -229,23 +238,9 @@ class _LogsScreenState extends State<LogsScreen> with MountedSetStateMixin {
       ?StartupDiagnosticsStore.pending?.describe(),
     ];
     final header = sections.isEmpty ? '' : '${sections.join('\n\n')}\n---\n';
-    final logs = StringBuffer();
-    var isFirst = true;
-    for (final log in _logs.reversed) {
-      if (!isFirst) {
-        logs.write('\n');
-      }
-      isFirst = false;
-
-      logs.write('[${_formatTime(log.timestamp)}] [${log.level.name.toUpperCase()}] ${log.message}');
-      if (log.error != null) {
-        logs.write('\nError: ${log.error}');
-      }
-      if (log.stackTrace != null) {
-        logs.write('\nStack trace:\n${log.stackTrace}');
-      }
-    }
-    final logText = logs.toString();
+    // The TV keeps its log on disk, the runs before this one too: a stuck TV
+    // is left with Home or a restart, which takes the in-memory log with it.
+    final logText = PersistedLog.read() ?? _logs.reversed.map(formatLogEntry).join('\n');
     return maxBytes == null
         ? '$header$logText'
         : constrainLogUploadPayload(header: header, logs: logText, maxBytes: maxBytes);

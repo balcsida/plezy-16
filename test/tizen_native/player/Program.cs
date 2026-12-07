@@ -88,6 +88,24 @@ class Program
         host.Suspend();
         host.Resume();
         Check(Shown() == 2, "The resume re-map stacks the video window on top again");
+        Check(ElmSharp.Window.Last.PulledUp == 2, "Each map must pull the video window up, or an app opened in between stays over the picture");
+    }
+    static async Task FocusIsReported()
+    {
+        Player.SubtitleFailure = null;
+        Player.HoldPreparation = false;
+        using var host = new TizenMediaPlayer();
+        var sink = new Sink();
+        host.OnListen(null, sink);
+        await Call("open");
+        ElmSharp.Window.Last.Signal("focus,in");
+        ElmSharp.Window.Last.Signal("focus,out");
+        var focus = sink.Events.Where(item => (string)item["event"] == "focused").Select(item => (bool)item["value"]).ToList();
+        Check(focus.SequenceEqual(new[] { true, false }), "The video window taking and losing the remote must reach Dart");
+        // The embedder stops the keys of Flutter's window, so every key seen here went elsewhere.
+        ElmSharp.EcoreEvent<ElmSharp.EcoreKeyEventArgs>.Live.ForEach(keys => keys.Raise(new ElmSharp.EcoreKeyEventArgs { KeyName = "Up" }));
+        var stray = sink.Events.Where(item => (string)item["event"] == "strayKey").Select(item => (string)item["key"]).ToList();
+        Check(stray.SequenceEqual(new[] { "Up" }), "A key that missed Flutter's window must reach Dart");
     }
     static async Task ReopenKeepsWindowMapped()
     {
@@ -149,6 +167,7 @@ class Program
             ("stop after native completion before continuation", () => StopPending(true)),
             ("mapping the video window raises the controls", MappingRaisesControls),
             ("a reopen keeps the video window mapped", ReopenKeepsWindowMapped),
+            ("the video window taking the remote is reported", FocusIsReported),
             ("the buffer tier sets the wait after a stall or a seek", BufferTier),
             ("a refused buffer tier still plays", BufferTierRefused),
         };

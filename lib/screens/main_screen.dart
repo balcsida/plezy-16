@@ -1719,7 +1719,12 @@ class _MainScreenState extends State<MainScreen>
     _miniPlayerInsets?.setNavBarSuspended(false);
     if (_currentTab == NavigationTabId.discover) {
       _onScreen<TabVisibilityAware>(NavigationTabId.discover, (screen) => screen.onTabShown());
-      _onDiscoverBecameVisible();
+      // Back from the player, Continue Watching refreshes once the stop has reached the server.
+      unawaited(
+        VideoPlayerScreenState.afterLastStopReport().then((_) {
+          if (mounted && _currentTab == NavigationTabId.discover) _onDiscoverBecameVisible();
+        }),
+      );
     }
   }
 

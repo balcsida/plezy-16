@@ -12,6 +12,7 @@ export default defineConfig({
 					MAL_CLIENT_ID: "mal-id",
 					ANILIST_CLIENT_ID: "anilist-id",
 					ANILIST_CLIENT_SECRET: "anilist-secret",
+					LOGS_ADMIN_TOKEN: "operator-token",
 				},
 			},
 		}),

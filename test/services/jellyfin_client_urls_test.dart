@@ -4303,6 +4303,58 @@ void main() {
       expect(lookup.queryParameters.containsKey('Filters'), isFalse);
     });
 
+    test('fetchContinueWatching shows a series played since its half-watched episode by its Next Up', () async {
+      final scoped = JellyfinClient.forTesting(
+        connection: _conn(),
+        httpClient: MockClient((req) async {
+          if (req.url.path == '/UserItems/Resume') {
+            return jsonResponse({
+              'Items': [
+                {
+                  'Id': 'resume-stale',
+                  'Type': 'Episode',
+                  'SeriesId': 'show-1',
+                  'UserData': {'LastPlayedDate': '2024-01-01T00:00:00.0000000Z'},
+                },
+                {
+                  'Id': 'resume-movie',
+                  'Type': 'Movie',
+                  'UserData': {'LastPlayedDate': '2025-01-01T00:00:00.0000000Z'},
+                },
+              ],
+            });
+          }
+          if (req.url.path == '/Shows/NextUp') {
+            return jsonResponse({
+              'Items': [
+                {'Id': 'next-show-1', 'Type': 'Episode', 'SeriesId': 'show-1'},
+              ],
+            });
+          }
+          if (req.url.path == '/Items') {
+            return jsonResponse({
+              'Items': [
+                {
+                  'Id': 'ep-played',
+                  'Type': 'Episode',
+                  'SeriesId': 'show-1',
+                  'UserData': {'LastPlayedDate': '2026-12-01T00:00:00.0000000Z'},
+                },
+              ],
+            });
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+      addTearDown(scoped.close);
+
+      final items = await scoped.fetchContinueWatching(count: 10);
+
+      // One row for the series, the one it was last played from: its Next Up,
+      // at the front, not the episode left half-watched two years before.
+      expect(items.map((item) => item.id), ['next-show-1', 'resume-movie']);
+    });
+
     test('fetchContinueWatching issues one last-played lookup per pending series', () async {
       final requests = <Uri>[];
       final scoped = JellyfinClient.forTesting(

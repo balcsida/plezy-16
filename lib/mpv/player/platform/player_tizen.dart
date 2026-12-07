@@ -26,10 +26,15 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   static bool _raiseHeld = false;
   static bool _raiseOwed = false;
 
+  // The host's video window holds the remote, as last reported: its first map on the TV takes
+  // it from Flutter's window, focus skip or not, and the keys then reach neither.
+  static bool _videoFocused = false;
+
   /// Defer raising the controls over the video until a key or a resume shows
   /// the app is in front again.
   static void holdRaiseUntilInput() {
     if (_raiseHeld) return;
+    appLogger.d('Tizen: holding the controls raise until a key or a resume');
     _raiseHeld = true;
     HardwareKeyboard.instance.addHandler(_releaseRaiseOnKey);
   }
@@ -39,22 +44,43 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     return false;
   }
 
-  /// The app is known to be in front: raise now if a mapped video window is owed one.
+  /// The app is known to be in front: raise now if a mapped video window is owed one, or holds
+  /// the remote. A resume can hand the remote back to the video window rather than to Flutter's.
   static void releaseRaiseHold() {
-    if (!_raiseHeld) return;
-    _raiseHeld = false;
-    HardwareKeyboard.instance.removeHandler(_releaseRaiseOnKey);
-    if (_raiseOwed) {
+    if (_raiseHeld) {
+      appLogger.d('Tizen: released the controls raise${_raiseOwed ? ', raising' : ''}');
+      _raiseHeld = false;
+      HardwareKeyboard.instance.removeHandler(_releaseRaiseOnKey);
+    }
+    if (_raiseOwed || _videoFocused) {
       _raiseOwed = false;
       _raiseControls();
     }
   }
 
-  static void _raiseControls() => unawaited(
-    _window
-        .invokeMethod<void>('raiseWindow')
-        .catchError((Object e) => appLogger.w('Tizen: could not raise the controls over the video', error: e)),
-  );
+  /// Raise Flutter's window and give it the remote, unless that could take the screen from the
+  /// TV launcher: never from the background, where Home would show nothing, and after a standby
+  /// the platform never reported only once a key or a resume shows the app is in front.
+  static void _raiseWhenInFront() {
+    final lifecycle = SchedulerBinding.instance.lifecycleState;
+    if (lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused) return;
+    if (_raiseHeld) {
+      _raiseOwed = true;
+      return;
+    }
+    _raiseControls();
+  }
+
+  // Activate, not raise: a raise restacks and leaves the remote with whichever window has it.
+  static void _raiseControls() {
+    appLogger.d('Tizen: activating the controls over the video');
+    unawaited(
+      _window
+          .invokeMethod<void>('activateWindow')
+          .catchError((Object e) => appLogger.w('Tizen: could not raise the controls over the video', error: e)),
+    );
+  }
+
   @override
   MethodChannel get methodChannel => _methods;
   @override
@@ -95,29 +121,62 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
   bool _live = false;
   final caption = ValueNotifier<String>('');
   Timer? _captionTimer;
+  int _activatedSession = 0;
   HttpClient? _captionClient;
   List<TizenCue> _cues = const [];
   final List<Map<String, Object?>> _nativeTracks = [];
   final List<SubtitleTrack> _external = [];
 
-  Future<T?> _call<T>(String method, [Map<String, Object?> args = const {}, int? session]) =>
-      invoke<T>(method, {'instanceId': nativeInstanceId, 'session': session ?? _session, ...args});
+  Future<T?> _call<T>(String method, [Map<String, Object?> args = const {}, int? session]) async {
+    final watch = Stopwatch()..start();
+    try {
+      return await invoke<T>(method, {'instanceId': nativeInstanceId, 'session': session ?? _session, ...args});
+    } finally {
+      _logIfSlow(method, watch);
+    }
+  }
+
+  // The host answers on the TV's main thread, which the UI isolate shares: a
+  // slow answer may have held the whole app, remote included, as long.
+  static void _logIfSlow(String method, Stopwatch watch) {
+    if (watch.elapsedMilliseconds >= 1000) appLogger.i('Tizen: $method answered after ${watch.elapsedMilliseconds} ms');
+  }
 
   @override
   void handlePlayerEvent(String name, Map? data) {
+    // A key the host saw went to another window of the app, past Flutter's: the remote is lost
+    // to the controls. A key reaching the app at all shows it is in front, held raise or not.
+    if (!disposed && name == 'tizen' && data?['event'] == 'strayKey') {
+      final key = data?['key'] as String? ?? '';
+      // Never a key that types something: a PIN is entered with them.
+      appLogger.i('Tizen: a remote key${key.length > 1 ? ' ($key)' : ''} missed the controls, giving them the remote');
+      if (_raiseHeld) {
+        _raiseHeld = false;
+        HardwareKeyboard.instance.removeHandler(_releaseRaiseOnKey);
+      }
+      _raiseOwed = false;
+      _raiseControls();
+      return;
+    }
+    // One video window serves every open, so its focus is never a stale session's.
+    if (!disposed && name == 'tizen' && data?['event'] == 'focused') {
+      _videoFocused = data?['value'] == true;
+      final lifecycle = SchedulerBinding.instance.lifecycleState;
+      if (_videoFocused) {
+        appLogger.i('Tizen: the video window took the remote ($lifecycle${_raiseHeld ? ', raise held' : ''})');
+        _raiseWhenInFront();
+      } else {
+        appLogger.d('Tizen: the video window let the remote go');
+      }
+      return;
+    }
     if (disposed || name != 'tizen' || data?['instanceId'] != nativeInstanceId || data?['session'] != _session) return;
     switch (data?['event']) {
       case 'shown':
-        // The host mapped its video window, which stacks above Flutter's and hides the
-        // controls: raise Flutter's back over it. Never from the background, where it
-        // would cover the TV launcher and Home would show nothing.
+        // The host mapped its video window, which stacks above Flutter's and hides the controls.
         final lifecycle = SchedulerBinding.instance.lifecycleState;
-        if (lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused) return;
-        if (_raiseHeld) {
-          _raiseOwed = true;
-          return;
-        }
-        _raiseControls();
+        appLogger.d('Tizen: video window shown ($lifecycle${_raiseHeld ? ', raise held' : ''})');
+        _raiseWhenInFront();
       case 'ready':
         _width = data?['width'] as int?;
         _height = data?['height'] as int?;
@@ -133,6 +192,12 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         // a paused open (TV suspend restore) never leaves the loading screen.
         super.handlePlayerEvent('playback-restart', null);
       case 'position':
+        // The remote has been lost while a video started, map or no map: give it to the
+        // controls again once the open is playing.
+        if (_activatedSession != _session) {
+          _activatedSession = _session;
+          _raiseWhenInFront();
+        }
         final ms = data?['positionMs'] as int? ?? 0;
         _stillReads = ms == _lastPositionMs ? _stillReads + 1 : 0;
         _lastPositionMs = ms;
@@ -154,6 +219,8 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
         if (!playing && state.buffering) handlePropertyChange('paused-for-cache', false);
         handlePropertyChange('pause', !playing);
         if (playing) super.handlePlayerEvent('playback-restart', null);
+      case 'blocked':
+        appLogger.i('Tizen: the TV player held the main thread ${data?['ms']} ms (${data?['call']})');
       case 'bufferingRefused':
         appLogger.w('Tizen: the TV refused the Playback Buffer tier and keeps its own buffering');
       case 'audio':
@@ -440,7 +507,9 @@ class PlayerTizen extends PlayerBase with VideoRectSupport {
     _session++;
     _pendingSeek = null;
     _clearCaption();
+    final watch = Stopwatch()..start();
     await super.dispose(preserveDisplayMode: preserveDisplayMode);
+    _logIfSlow('dispose', watch);
     caption.dispose();
   }
 }

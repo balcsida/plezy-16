@@ -1,5 +1,5 @@
 import { MAX_BYTES } from "./logs.ts";
-import { readUpTo, sourceOf, text } from "./shared.ts";
+import { isOperator, readUpTo, sourceOf, text } from "./shared.ts";
 
 export { Logs } from "./logs.ts";
 export { SignIn } from "./sign-in.ts";
@@ -8,9 +8,12 @@ export { SignIn } from "./sign-in.ts";
 // proxy for MyAnimeList and AniList. Each is one object that answers one step
 // at a time, so two requests cannot both slip under a limit or claim one result.
 export default {
-	async fetch(request, _env, ctx) {
+	async fetch(request, env, ctx) {
 		const { pathname } = new URL(request.url);
 		if (pathname === "/logs") {
+			// The operator's list of the logs held, for an ID that stayed on the TV.
+			if (request.method === "GET" && (await isOperator(request, env.LOGS_ADMIN_TOKEN)))
+				return ctx.exports.Logs.getByName("logs").list();
 			if (request.method !== "POST") return text("Method not allowed", 405);
 			const body = await readUpTo(request.body, MAX_BYTES);
 			if (!body) return text("Log too large (max 1MB)", 413);
@@ -28,4 +31,4 @@ export default {
 			return ctx.exports.SignIn.getByName("sign-in").fetch(request);
 		return text("Not found", 404);
 	},
-} satisfies ExportedHandler;
+} satisfies ExportedHandler<Cloudflare.Env>;

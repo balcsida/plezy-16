@@ -1187,6 +1187,25 @@ void main() {
       expect(findSourceTrackForIntent(intent, rows)?.id, 2);
     });
 
+    test('the row the carried title names outranks one that only contains it', () {
+      // Apple TV+ releases carry English, English [SDH] and English [Forced]:
+      // both full rows contain "English", and the tie turned subtitles off.
+      final rows = [
+        _plexSub(1, languageCode: 'eng', title: 'English [SDH]', codec: 'subrip'),
+        _plexSub(2, languageCode: 'eng', title: 'English', codec: 'subrip'),
+        _plexSub(3, languageCode: 'eng', title: 'English [Forced]', codec: 'subrip', forced: true),
+      ];
+      const full = SubtitleIntent(language: 'eng', forced: false, title: 'English', codec: 'subrip');
+      const sdh = SubtitleIntent(language: 'eng', forced: false, title: 'English [SDH]', codec: 'subrip');
+      expect(findSourceTrackForIntent(full, rows)?.id, 2);
+      expect(findSourceTrackForIntent(sdh, rows)?.id, 1);
+      final tracks = [
+        _sub('1', lang: 'eng', title: 'English [SDH]', codec: 'subrip'),
+        _sub('2', lang: 'eng', title: 'English', codec: 'subrip'),
+      ];
+      expect(findNativeTrackForIntent(full, tracks)?.id, '2');
+    });
+
     test('an indistinguishable same-language pair declines rather than latching by order', () {
       // A titleless carry cannot tell two equal same-language rows apart:
       // guessing the first row would recreate the #1717 order latch.
@@ -1298,6 +1317,25 @@ void main() {
       ];
       final carried = _audio('x', lang: 'eng', title: 'Commentary', codec: 'ac3');
       expect(findSourceAudioTrackForIntent(carried, rows)?.id, 2);
+    });
+
+    test('the row the carried title names outranks one that only contains it', () {
+      // Apple TV+ releases carry English, English [SDH] and English [Forced]:
+      // both full rows contain "English", and the tie turned subtitles off.
+      final rows = [
+        _plexSub(1, languageCode: 'eng', title: 'English [SDH]', codec: 'subrip'),
+        _plexSub(2, languageCode: 'eng', title: 'English', codec: 'subrip'),
+        _plexSub(3, languageCode: 'eng', title: 'English [Forced]', codec: 'subrip', forced: true),
+      ];
+      const full = SubtitleIntent(language: 'eng', forced: false, title: 'English', codec: 'subrip');
+      const sdh = SubtitleIntent(language: 'eng', forced: false, title: 'English [SDH]', codec: 'subrip');
+      expect(findSourceTrackForIntent(full, rows)?.id, 2);
+      expect(findSourceTrackForIntent(sdh, rows)?.id, 1);
+      final tracks = [
+        _sub('1', lang: 'eng', title: 'English [SDH]', codec: 'subrip'),
+        _sub('2', lang: 'eng', title: 'English', codec: 'subrip'),
+      ];
+      expect(findNativeTrackForIntent(full, tracks)?.id, '2');
     });
 
     test('an indistinguishable same-language pair declines rather than latching by order', () {
